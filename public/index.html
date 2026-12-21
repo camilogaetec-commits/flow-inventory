@@ -190,6 +190,21 @@ body.bod .bodnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;
   .zone{font-size:8px;min-width:30px;min-height:22px;letter-spacing:-.2px}
   .toast{left:20px;right:20px}
 }
+/* Acceso obligatorio: las vistas quedan ocultas hasta validar la clave */
+html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){display:none!important}
+#flowAccess[hidden]{display:none!important}
+#flowAccess{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at top,#303740 0%,#171c22 65%);color:var(--ink)}
+#flowAccess .access-card{width:min(100%,420px);background:#fff;border:1px solid var(--line);border-radius:18px;padding:32px;box-shadow:0 20px 64px #0004;display:grid;gap:14px}
+#flowAccess .access-brand{font-size:18px;font-weight:850;letter-spacing:.5px;color:var(--dark)}
+#flowAccess .access-brand span{color:#a86d08}
+#flowAccess h1{font-size:27px;line-height:1.15;margin:12px 0 0}
+#flowAccess p{margin:0;color:var(--muted)}
+#flowAccess label{font-weight:700;margin-top:6px}
+#flowAccess input{width:100%;min-height:48px;font-size:16px}
+#flowAccess button{width:100%;min-height:48px;margin-top:6px}
+#flowAccess .access-message{min-height:22px;font-size:13px;color:#8b4032}
+#flowLogoutDesktop{margin-top:8px}
+@media(max-width:480px){#flowAccess{padding:18px}#flowAccess .access-card{padding:24px;border-radius:14px}}
 </style>
 </head>
 <body>
@@ -390,20 +405,21 @@ function toast(msg) {
 }
 
 /* ================= Capa de datos: API real ================= */
-async function http(method, path, body, isForm, retried) {
-  const headers = {};
-  const key = lsGet('flowKey');
-  if (key) headers['x-access-key'] = key;
+let flowAccessKey = '';
+async function http(method, path, body, isForm) {
+  if (!flowAccessKey) throw new Error('Inicia sesión para continuar.');
+  const headers = { 'x-access-key': flowAccessKey };
   if (body && !isForm) headers['Content-Type'] = 'application/json';
-  const r = await fetch(API_BASE + path, { method, headers, body: isForm ? body : body ? JSON.stringify(body) : undefined });
-  if (r.status === 401 && !retried) {
-    const k = prompt('Clave de acceso de la bodega:');
-    if (k) { lsSet('flowKey', k); return http(method, path, body, isForm, true); }
+  const r = await fetch(API_BASE + path, { method, headers, cache: 'no-store', body: isForm ? body : body ? JSON.stringify(body) : undefined });
+  if (r.status === 401 || r.status === 403) {
+    logoutFlow();
+    throw new Error('Acceso no autorizado. Vuelve a iniciar sesión.');
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'Error ' + r.status);
   return data;
 }
+
 
 function makeApiStore() {
   return {
@@ -1418,34 +1434,117 @@ $('#exportBtn').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
-/* ================= Inicio ================= */
+/* ================= Acceso e inicio ================= */
+function clearLegacyAccess() {
+  try { localStorage.removeItem('flowKey'); } catch {}
+}
+function logoutFlow() {
+  flowAccessKey = '';
+  clearLegacyAccess();
+  document.documentElement.classList.remove('flow-authorized');
+  location.reload();
+}
+function addFlowLogout() {
+  if ($('#flowLogoutDesktop')) return;
+  const desktop = document.createElement('button');
+  desktop.id = 'flowLogoutDesktop';
+  desktop.className = 'secondary small';
+  desktop.type = 'button';
+  desktop.textContent = 'Cerrar sesión';
+  desktop.onclick = logoutFlow;
+  $('.sidebar').append(desktop);
+  const mobile = document.createElement('button');
+  mobile.id = 'flowLogoutMobile';
+  mobile.type = 'button';
+  mobile.setAttribute('aria-label', 'Cerrar sesión');
+  mobile.innerHTML = '<b>↪</b>Salir';
+  mobile.onclick = logoutFlow;
+  $('.bodnav').append(mobile);
+}
+function lockFlowAccess(message = '') {
+  flowAccessKey = '';
+  document.documentElement.classList.remove('flow-authorized');
+  const gate = $('#flowAccess');
+  if (!gate) return;
+  gate.hidden = false;
+  $('#flowAccessPassword').value = '';
+  $('#flowAccessMessage').textContent = message;
+}
+function buildFlowAccess() {
+  const gate = document.createElement('section');
+  gate.id = 'flowAccess';
+  gate.setAttribute('aria-labelledby', 'flowAccessTitle');
+  gate.innerHTML = '<form id="flowAccessForm" class="access-card"><div class="access-brand">FLOW <span>INVENTORY</span></div><h1 id="flowAccessTitle">Acceso a bodega</h1><p>Ingresa la clave de acceso para consultar o registrar inventario.</p><label for="flowAccessPassword">Clave de acceso</label><input id="flowAccessPassword" class="input" type="password" autocomplete="current-password" required autofocus><button id="flowAccessSubmit" class="primary" type="submit">Ingresar</button><p id="flowAccessMessage" class="access-message" role="status" aria-live="polite"></p></form>';
+  document.body.append(gate);
+  const input = $('#flowAccessPassword');
+  const btn = $('#flowAccessSubmit');
+  const message = $('#flowAccessMessage');
+  $('#flowAccessForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (btn.disabled || !input.value) return;
+    const candidate = input.value;
+    btn.disabled = true;
+    input.disabled = true;
+    message.textContent = 'Verificando acceso. El servidor puede tardar en iniciar…';
+    const ctl = new AbortController();
+    const timeout = setTimeout(() => ctl.abort(), 120000);
+    try {
+      const result = await fetch(API_BASE + '/warehouses', { headers: { 'x-access-key': candidate }, cache: 'no-store', signal: ctl.signal });
+      if (result.status === 401 || result.status === 403) {
+        lockFlowAccess('Clave incorrecta. Inténtalo nuevamente.');
+        return;
+      }
+      if (!result.ok || !Array.isArray(await result.json().catch(() => null))) {
+        lockFlowAccess('No se pudo conectar al inventario. Inténtalo nuevamente.');
+        return;
+      }
+      flowAccessKey = candidate;
+      store = makeApiStore();
+      await refresh();
+      if (!state.warehouses.length) {
+        await store.createWarehouse({ name: 'Bodega central' });
+        await refresh();
+      }
+      $('#modeLabel').textContent = 'Conectado a servidor';
+      addFlowLogout();
+      document.documentElement.classList.add('flow-authorized');
+      gate.hidden = true;
+      input.value = '';
+      setMode(location.hash === '#bodeguero');
+      renderAll();
+    } catch {
+      lockFlowAccess('No se pudo iniciar sesión. Verifica la conexión e inténtalo nuevamente.');
+    } finally {
+      clearTimeout(timeout);
+      btn.disabled = false;
+      input.disabled = false;
+      if (!gate.hidden) input.focus();
+    }
+  });
+  input.focus();
+}
 (async function init() {
+  clearLegacyAccess();
+  buildFlowAccess();
+  const local = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  if (!local) return;
   let health = null;
   try {
     const ctl = new AbortController();
-    setTimeout(() => ctl.abort(), 2500);
-    const r = await fetch(API_BASE + '/health', { signal: ctl.signal });
+    const timeout = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch(API_BASE + '/health', { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(timeout);
     health = await r.json();
   } catch {}
+  if (health?.ok) return;
+  store = makeDemoStore();
+  $('#modeLabel').textContent = 'Modo demostración local';
   const banner = $('#banner');
-  if (health?.ok) {
-    store = makeApiStore();
-    $('#modeLabel').textContent = 'Conectado a servidor';
-  } else {
-    store = makeDemoStore();
-    $('#modeLabel').textContent = 'Modo demostración';
-    banner.className = health ? 'banner err' : 'banner demo';
-    banner.innerHTML = health
-      ? '⚠️ <span>El servidor responde, pero la base de datos no está conectada. Revisa MONGODB_URI en Render. Mientras tanto se muestran datos de ejemplo.</span>'
-      : 'ℹ️ <span><b>Modo demostración.</b> Datos de ejemplo en memoria: puedes registrar productos, movimientos y ubicaciones, pero se pierden al recargar. Desplegada en Render con MongoDB, esta misma pantalla guarda todo en el servidor.</span>';
-  }
-  try {
-    await refresh();
-    if (store.mode === 'api' && !state.warehouses.length) {
-      await store.createWarehouse({ name: 'Bodega central' });
-      await refresh();
-    }
-  } catch (err) { toast(err.message); }
+  banner.className = 'banner demo';
+  banner.textContent = 'Modo demostración local: los datos de ejemplo no se guardan en el servidor.';
+  await refresh();
+  document.documentElement.classList.add('flow-authorized');
+  $('#flowAccess').hidden = true;
   if (location.hash === '#bodeguero') setMode(true);
 })();
 </script>
