@@ -329,7 +329,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
               <div class="field"><label>Código interno (automático)</label><input class="input" name="code" readonly placeholder="Se asigna al guardar"></div>
               <div class="field full"><label>Observaciones *</label><textarea class="input" name="notes" rows="2" required placeholder="Especificaciones o Sin observaciones"></textarea></div>
             </div>
-            <div class="actions"><button type="reset" class="secondary" id="resetProduct">Limpiar</button><button class="primary" type="submit">Guardar producto</button></div>
+            <label style="display:flex;align-items:flex-start;gap:9px;padding:10px 0;font-weight:700"><input type="checkbox" name="reviewed" required style="width:20px;height:20px;accent-color:var(--accent);flex:none;margin:1px 0 0"> Confirmo que revisé los datos, la fotografía y la ubicación real del producto.</label><div class="actions"><button type="reset" class="secondary" id="resetProduct">Limpiar</button><button class="primary" type="submit">Guardar producto</button></div>
           </form>
         </div>
       </section>
@@ -1236,20 +1236,87 @@ function captureNotes(brand,model,obs) {
   return 'Marca: '+brand.trim()+'\nModelo/referencia: '+model.trim()+'\nObservaciones: '+obs.trim();
 }
 function captureOcrPanel(prefix) {
-  return '<div class="panel" style="margin-top:10px;padding:11px"><p class="muted" id="'+prefix+'OcrStatus" role="status" aria-live="polite">La foto de una etiqueta puede sugerir nombre, marca y referencia. Verifica los datos antes de guardar.</p><button type="button" class="secondary small" data-capture-ocr="'+prefix+'">Leer etiqueta nuevamente</button><details style="margin-top:6px"><summary class="muted">Texto detectado</summary><textarea id="'+prefix+'OcrText" class="input" rows="3" readonly aria-label="Texto detectado de la etiqueta"></textarea></details></div>';
+  return '<div class="panel" style="margin-top:10px;padding:11px"><p class="muted" id="'+prefix+'OcrStatus" role="status" aria-live="polite">Lectura automática con corrección de inclinación. Puede sugerir nombre, marca, referencia, especificaciones, categoría y unidad.</p><button type="button" class="secondary small" data-capture-ocr="'+prefix+'">Leer etiqueta nuevamente</button><details style="margin-top:6px"><summary class="muted">Texto detectado</summary><textarea id="'+prefix+'OcrText" class="input" rows="3" readonly aria-label="Texto detectado de la etiqueta"></textarea></details></div>';
 }
 function captureLabelFields(text) {
   const lines=String(text||'').split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,50);
-  const labeled = labels => {
+  const full=lines.join(' ');
+  const labeled=labels=>{
     const re=new RegExp('^(?:'+labels+')\\s*[:#=\\-]\\s*(.{2,100})$','i');
     for(const line of lines){const m=line.match(re);if(m)return m[1].trim();}
     return '';
   };
   const named=labeled('nombre|producto|product(?: name)?|descripci[oó]n|description|denominaci[oó]n');
-  const model=labeled('modelo|model|referencia|ref\\.?|p\\/?n|part\\s*(?:no\\.?|number)|cat\\.?\\s*(?:no\\.?|number)|type|tipo');
-  const brand=labeled('marca|brand|fabricante|manufacturer') || (lines.join(' ').match(/\b(Schneider Electric|Siemens|Rittal|ABB|GE Vernova|Eaton|Legrand|Phoenix Contact|WAGO|Weidm[uü]ller|Rockwell|Hager|Bosch|Makita|DeWalt)\b/i)||[])[0] || '';
-  const descriptive = lines.find(l=>l!==brand && l.length>=6 && l.length<=90 && (l.match(/[a-záéíóúñ]/gi)||[]).length>=5 && !/^(marca|brand|fabricante|model|modelo|referencia|ref|p\/n|part|serial|s\/n|sku|lote|made in|www\.|https?:|ean|barcode|c[oó]digo)\b/i.test(l) && !/^\d/.test(l));
-  return {name:named||descriptive||'',brand,model};
+  let model=labeled('modelo|model|referencia|ref\\.?|p\\/?n|part\\s*(?:no\\.?|number)|cat\\.?\\s*(?:no\\.?|number)|type|tipo');
+  const brand=labeled('marca|brand|fabricante|manufacturer')||(full.match(/\b(Schneider Electric|Siemens|Rittal|ABB|GE Vernova|Eaton|Legrand|Phoenix Contact|WAGO|Weidm[uü]ller|Rockwell|Hager|Bosch|Makita|DeWalt|KBE|Prysmian|Nexans|Top Cable|LAPP|Helukabel|General Cable|3M|Fluke)\b/i)||[])[0]||'';
+  const descriptive=lines.find(l=>l!==brand&&l.length>=6&&l.length<=90&&(l.match(/[a-záéíóúñ]/gi)||[]).length>=5&&!/^(marca|brand|fabricante|model|modelo|referencia|ref|p\/n|part|serial|s\/n|sku|lote|made in|www\.|https?:|ean|barcode|c[oó]digo)\b/i.test(l)&&!/^\d/.test(l));
+  const solar=/\b(?:solar|fotovoltaic[oa]s?|photovoltaic|H1Z2Z2\s*[-–]?\s*K|PV1\s*[-–]?\s*F)\b/i.test(full);
+  const cable=solar||/\b(?:cables?|conductor(?:es)?|wire|wires|cabling)\b/i.test(full);
+  const section=full.match(/(\d+(?:[.,]\d+)?)\s*mm\s*(?:²|\^?2)(?!\w)/i);
+  const solarSeries=full.match(/\bSOLAR\s+DB\s*\+/i);
+  const designation=full.match(/\b(?:H1Z2Z2\s*[-–]?\s*K|PV1\s*[-–]?\s*F)\b/i);
+  if(!model&&solar){model=[solarSeries&&solarSeries[0].toUpperCase().replace(/\s*\+/,'+'),designation&&designation[0].toUpperCase().replace(/\s*[-–]?\s*([KF])$/,'-$1')].filter(Boolean).join(' ');}
+  const specs=[];
+  if(section)specs.push('Sección: '+section[1].replace('.',',')+' mm²');
+  const voltage=full.match(/\b(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)?)\s*(kV|VDC|VAC|V)\b/i);
+  if(voltage)specs.push('Tensión indicada: '+voltage[1]+' '+voltage[2]);
+  const amps=full.match(/\b(\d+(?:[.,]\d+)?)\s*A\b/i);
+  if(amps)specs.push('Corriente indicada: '+amps[1]+' A');
+  let category='',unit='';
+  const electrical=cable||/\b(?:interruptor|disyuntor|breaker|contactor|transformador|fusible|bornera|terminal|rele|relé|seccionador|conector|switchgear|circuit breaker|fuse|relay|gabinete el[eé]ctrico)\b/i.test(full);
+  const tools=/\b(?:taladro|destornillador|alicate|mult[ií]metro|amoladora|esmeril|drill|screwdriver|pliers)\b/i.test(full);
+  if(electrical){category='Material eléctrico';unit=cable?(/\b(?:rollo|bobina|reel)\b/i.test(full)?'rollo':'metro'):'unidad';}
+  else if(tools){category='Herramientas';unit='unidad';}
+  else if(/\b(?:casco|guantes|gafas|arn[eé]s|protecci[oó]n personal|safety helmet|safety gloves)\b/i.test(full)){category='EPP';}
+  return {name:named||(solar?'Cable solar fotovoltaico':cable?'Cable eléctrico':descriptive||''),brand,model,category,unit,notes:specs.join(' · ')};
+}
+// Analiza el ángulo de texto oscuro: no modifica ni sube la fotografía original.
+async function captureOcrImage(photo) {
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=photo;});
+  return img;
+}
+function captureOcrAngle(img) {
+  const c=document.createElement('canvas'),scale=Math.min(1,360/Math.max(img.naturalWidth,img.naturalHeight));
+  c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+  const data=ctx.getImageData(0,0,c.width,c.height).data,points=[];
+  for(let y=0;y<c.height;y+=2)for(let x=0;x<c.width;x+=2){const i=(y*c.width+x)*4;if(Math.max(data[i],data[i+1],data[i+2])<135)points.push([x-c.width/2,y-c.height/2]);}
+  if(points.length<25||points.length>c.width*c.height*.13)return 0;
+  let best=0,score=-1;const length=Math.ceil(Math.hypot(c.width,c.height))+4;
+  for(let a=-45;a<=45;a+=5){
+    const sin=Math.sin(a*Math.PI/180),cos=Math.cos(a*Math.PI/180),rows=new Uint32Array(length);
+    for(const [x,y] of points){const r=Math.round((sin*x+cos*y+length/2)/2);if(r>=0&&r<length)rows[r]++;}
+    const s=rows.reduce((sum,n)=>sum+n*n,0);
+    if(s>score){score=s;best=a;}
+  }
+  return best;
+}
+function captureOcrCanvas(img,degrees) {
+  const scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.max(1,Math.round(img.naturalWidth*scale)),h=Math.max(1,Math.round(img.naturalHeight*scale));
+  const a=degrees*Math.PI/180,cos=Math.abs(Math.cos(a)),sin=Math.abs(Math.sin(a));
+  const c=document.createElement('canvas');c.width=Math.ceil(w*cos+h*sin)+2;c.height=Math.ceil(w*sin+h*cos)+2;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.translate(c.width/2,c.height/2);ctx.rotate(a);ctx.drawImage(img,-w/2,-h/2,w,h);ctx.setTransform(1,0,0,1,0,0);
+  if(!degrees)return c;
+  // Versión auxiliar de alto contraste para letras oscuras impresas sobre materiales de color.
+  const image=ctx.getImageData(0,0,c.width,c.height),p=image.data;
+  let x0=c.width,y0=c.height,x1=-1,y1=-1,n=0;
+  for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+    const i=(y*c.width+x)*4,v=Math.max(p[i],p[i+1],p[i+2]);
+    if(v<145){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);n++;}
+    const g=v<110?Math.round(v*.75):Math.min(255,Math.round(110+(v-110)*1.45));
+    p[i]=p[i+1]=p[i+2]=g;
+  }
+  ctx.putImageData(image,0,0);
+  if(n<50||x1-x0<30||y1-y0<8)return c;
+  const pad=28,left=Math.max(0,x0-pad),top=Math.max(0,y0-pad),right=Math.min(c.width,x1+pad+1),bottom=Math.min(c.height,y1+pad+1);
+  if((right-left)*(bottom-top)>c.width*c.height*.88)return c;
+  const cropped=document.createElement('canvas');cropped.width=right-left;cropped.height=bottom-top;cropped.getContext('2d').drawImage(c,left,top,cropped.width,cropped.height,0,0,cropped.width,cropped.height);return cropped;
+}
+function captureOcrRank(text,confidence,fields) {
+  const chars=(text.match(/[\p{L}\d]/gu)||[]).length;
+  if(chars<4)return -1;
+  return (Number(confidence)||0)+Math.min(22,chars*.55)+Object.values(fields).filter(Boolean).length*4;
 }
 function captureLoadOcr() {
   if(window.Tesseract?.createWorker)return Promise.resolve(window.Tesseract);
@@ -1265,42 +1332,62 @@ function captureLoadOcr() {
   return captureOcrLoad;
 }
 async function captureReadLabel(prefix) {
-  const mobile=prefix==='bp';
-  const photo=mobile?bod.photo:productPhotoData;
-  const form=mobile?$('#bodProdForm'):$('#productForm');
+  const mobile=prefix==='bp',photo=mobile?bod.photo:productPhotoData,form=mobile?$('#bodProdForm'):$('#productForm');
   if(!photo||!form){toast('Primero toma o selecciona la foto.');return;}
-  const key=++captureOcrSeq;
-  const status=$('#'+prefix+'OcrStatus'),raw=$('#'+prefix+'OcrText');
+  const key=++captureOcrSeq,status=$('#'+prefix+'OcrStatus'),raw=$('#'+prefix+'OcrText');
   if(!status||!raw)return;
-  const button=form.querySelector('[data-capture-ocr]');
+  const button=form.querySelector('[data-capture-ocr]'),review=form.querySelector('[name="reviewed"]');
   const isCurrent=()=>key===captureOcrSeq&&form.isConnected&&(mobile?bod.photo:productPhotoData)===photo;
-  status.textContent='Leyendo etiqueta… La primera lectura puede tardar. Puedes completar los campos manualmente.';
+  if(review)review.checked=false;
+  status.textContent='Preparando lectura y corrección de inclinación… Puedes completar campos manualmente.';
   raw.value='';button.disabled=true;
-  let worker;
+  let worker,attempt=0,total=1;
   try {
-    const lib=await captureLoadOcr();
+    const [lib,img]=await Promise.all([captureLoadOcr(),captureOcrImage(photo)]);
     if(!isCurrent())return;
-    worker=await lib.createWorker('spa+eng',1,{logger:m=>{if(isCurrent()&&m.status==='recognizing text')status.textContent='Leyendo etiqueta… '+Math.round((m.progress||0)*100)+'%';}});
+    const estimated=captureOcrAngle(img);
+    const angles=[...new Set([0,estimated,-30,30,-15,15,-45,45,90,-90,180])];
+    total=angles.length;
+    worker=await lib.createWorker('spa+eng',1,{logger:m=>{if(isCurrent()&&m.status==='recognizing text')status.textContent='Leyendo etiqueta y corrigiendo orientación ('+attempt+'/'+total+') · '+Math.round((m.progress||0)*100)+'%';}});
     if(!isCurrent())return;
-    const result=await worker.recognize(photo);
-    if(!isCurrent())return;
-    const text=String(result.data.text||'').trim();
-    raw.value=text;
-    if(!text){status.textContent='No se pudo leer texto. Repite con una foto nítida o completa los campos manualmente.';return;}
-    const fields=captureLabelFields(text);
-    let applied=0;
-    for(const [name,value] of Object.entries(fields)){
-      const input=form.querySelector('[name="'+name+'"]');
-      if(input&&value&&!input.value.trim()){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));applied++;}
+    let best=null;
+    for(const angle of angles){
+      if(!isCurrent())return;
+      attempt++;
+      status.textContent='Probando orientación '+attempt+' de '+total+'…';
+      const canvas=captureOcrCanvas(img,angle);
+      await worker.setParameters({tessedit_pageseg_mode:canvas.width/canvas.height>3.5?'7':'11',preserve_interword_spaces:'1'});
+      const result=await worker.recognize(canvas);
+      if(!isCurrent())return;
+      const text=String(result.data.text||'').trim(),confidence=Number(result.data.confidence)||0,fields=captureLabelFields(text),rank=captureOcrRank(text,confidence,fields);
+      if(rank>=0&&(!best||rank>best.rank))best={text,confidence,fields,rank,angle};
+      // Una etiqueta bien identificada no exige más pasadas ni retrasa el registro.
+      if(confidence>=72&&fields.name&&(fields.brand||fields.model)&&text.length>=10)break;
+      if(confidence>=86&&fields.name&&text.length>=18&&angle===0)break;
     }
-    status.textContent=applied?'Lectura completada: '+applied+' sugerencia(s). Corrige y verifica antes de guardar.':'Texto detectado. Abre “Texto detectado” y completa los campos que faltan.';
-  } catch(e) {
+    if(!isCurrent())return;
+    if(!best){status.textContent='No se pudo leer texto después de corregir la inclinación. Fotografía la etiqueta de cerca o completa manualmente.';return;}
+    raw.value=best.text;
+    let applied=0;
+    for(const [name,value] of Object.entries(best.fields)){
+      const input=form.querySelector('[name="'+name+'"]');
+      if(input&&value&&!String(input.value).trim()){
+        if(input.tagName==='SELECT'&&!Array.from(input.options).some(o=>o.value===value))continue;
+        input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));applied++;
+      }
+    }
+    status.textContent=applied?'Lectura completada: '+applied+' sugerencia(s)'+(best.angle?' · orientación corregida ('+best.angle+'°)':'')+'. Verifica y confirma los datos.':'Texto detectado. Abre “Texto detectado” y completa o corrige los datos.';
+  }catch(e){
     if(isCurrent())status.textContent='No se pudo leer la etiqueta. Puedes repetir la foto o completar todos los campos manualmente.';
-  } finally {
+  }finally{
     if(worker)try{await worker.terminate();}catch{}
     if(isCurrent())button.disabled=false;
   }
 }
+document.addEventListener('input',e=>{
+  const form=e.target.closest('#bodProdForm,#productForm');
+  if(form&&e.target.name!=='reviewed'){const reviewed=form.querySelector('[name="reviewed"]');if(reviewed)reviewed.checked=false;}
+});
 document.addEventListener('click',e=>{
   const btn=e.target.closest('[data-capture-ocr]');
   if(btn)captureReadLabel(btn.dataset.captureOcr);
@@ -1324,6 +1411,7 @@ function bodProduct() {
     +'<div class="field"><label>Cantidad contada *'+(p?' <span class="muted">(registrado: '+fmt(p.stock)+')</span>':'')+'</label><div class="qty"><button type="button" data-q="-1" aria-label="Restar">−</button><input class="input" id="bpQty" name="qty" type="number" min="0" step="any" inputmode="decimal" required value="'+(p?p.stock:'')+'" placeholder="Cantidad real"><button type="button" data-q="1" aria-label="Sumar">＋</button></div></div>'
     +'<div class="formgrid"><div class="field"><label>Stock mínimo *</label><input class="input" id="bpMin" name="min" type="number" min="0" step="any" required value="'+(p?p.min||0:'')+'" placeholder="0 si no aplica"></div><div class="field"><label>Código interno (automático)</label><input class="input" id="bpCode" name="code" readonly value="'+esc(p?.code||'')+'" placeholder="Se asigna al guardar"></div></div>'
     +'<div class="field"><label>Observaciones *</label><textarea class="input" id="bpNotes" name="notes" required rows="2" placeholder="Especificaciones o Sin observaciones">'+esc(meta.obs)+'</textarea></div>'
+    +'<label style="display:flex;align-items:flex-start;gap:9px;padding:10px 0;font-weight:700"><input type="checkbox" name="reviewed" required style="width:20px;height:20px;accent-color:var(--accent);flex:none;margin:1px 0 0"> Confirmo que revisé los datos, la fotografía y la ubicación real del producto.</label>'
     +'<button class="primary big" type="submit">'+(p?'Guardar corrección':'Guardar producto')+'</button></form>';
 }
 function similarProducts(name, exceptId) {
