@@ -1599,6 +1599,56 @@ function buildFlowAccess() {
   });
   updateLayoutCard();
 })();
+
+/* Vincular una foto copiada a una o varias ubicaciones existentes. */
+(function addPhotoPasteImport(){
+  const container=document.createElement('details');
+  container.className='panel';
+  container.id='flowPhotoPaste';
+  container.innerHTML='<summary>Vincular fotos de ubicaciones</summary><form id="flowPhotoPasteForm" class="formgrid"><div class="field full"><label for="flowPhotoCodes">Códigos de ubicaciones separados por coma</label><input class="input" id="flowPhotoCodes" required placeholder="A-01, H-01"></div><div class="field full"><label for="flowPhotoData">Fotografía copiada</label><textarea class="input" id="flowPhotoData" rows="2" placeholder="Pega una imagen copiada (Ctrl+V)"></textarea><span class="muted">Admite imágenes JPEG, PNG y WebP del portapapeles. Una foto puede vincularse a varias ubicaciones sin subir copias. No sustituye fotos existentes.</span></div><div class="field full"><button type="submit" class="primary" id="flowPhotoSave">Vincular foto</button><p id="flowPhotoResult" role="status" aria-live="polite" class="muted" style="margin:4px 0"></p></div></form>';
+  $('#newLocPanel').before(container);
+  const form=$('#flowPhotoPasteForm'), codes=$('#flowPhotoCodes'), data=$('#flowPhotoData'), result=$('#flowPhotoResult'), button=$('#flowPhotoSave');
+  const validImage=/^image\/(?:jpeg|png|webp)$/;
+  let pastedFile=null;
+  data.addEventListener('paste',e=>{
+    const file=Array.from(e.clipboardData?.items||[]).find(i=>i.kind==='file'&&validImage.test(i.type))?.getAsFile();
+    if(file){e.preventDefault();pastedFile=file;data.value='Imagen copiada lista para vincular';result.textContent='Imagen lista. Confirma con Vincular foto.';}
+  });
+  data.addEventListener('input',()=>{pastedFile=null;});
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(button.disabled)return;
+    const selected=Array.from(new Set(codes.value.toUpperCase().split(/[,;\s]+/).filter(Boolean)));
+    if(!selected.length||selected.length>30){result.textContent='Indica entre 1 y 30 códigos válidos.';return;}
+    const targets=selected.map(code=>state.locations.find(l=>l.warehouse===state.warehouseId&&l.code===code));
+    if(targets.some(l=>!l)){result.textContent='Uno o más códigos no existen en la bodega seleccionada.';return;}
+    if(targets.some(l=>l.photoUrl)){result.textContent='Una ubicación ya tiene fotografía. No se reemplazará.';return;}
+    let file=pastedFile;
+    try{
+      if(!file){
+        const text=data.value.trim();
+        const match=text.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\r\n]+)$/);
+        if(!match||match[2].length>16000000)throw new Error('Pega una imagen JPEG, PNG o WebP válida.');
+        const bytes=Uint8Array.from(atob(match[2].replace(/\s/g,'')), c=>c.charCodeAt(0));
+        file=new File([bytes],'foto.'+match[1].split('/')[1],{type:match[1]});
+      }
+      if(!validImage.test(file.type)||!file.size||file.size>12000000)throw new Error('La foto debe ser JPEG, PNG o WebP y pesar menos de 12 MB.');
+    }catch(err){result.textContent=err.message;return;}
+    button.disabled=true;codes.disabled=true;data.disabled=true;let done=0;
+    try{
+      result.textContent='Subiendo fotografía…';
+      const photo=await store.uploadPhoto(await readImage(file,1200));
+      for(const loc of targets){await store.updateLocation(loc._id,{photoUrl:photo});done++;}
+      await refresh();
+      result.textContent='Foto vinculada correctamente a '+selected.join(', ')+'.';
+      data.value='';codes.value='';pastedFile=null;
+      toast('Fotografía vinculada a '+done+' ubicación(es).');
+    }catch(err){
+      try{await refresh();}catch{}
+      result.textContent='No se pudo completar. '+done+' de '+targets.length+' vinculadas. Revisa las ubicaciones antes de volver a intentar.';
+    }finally{button.disabled=false;codes.disabled=false;data.disabled=false;}
+  });
+})();
 </script>
 </body>
 </html>
