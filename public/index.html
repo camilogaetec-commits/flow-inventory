@@ -316,16 +316,18 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
         <div class="panel">
           <form id="productForm">
             <div class="formgrid">
-              <div class="field"><label>Código interno *</label><input class="input" name="code" required placeholder="Ej. MAT-CAB-001"></div>
+              <div class="field full"><label>1. Fotografía del producto *</label><div class="photo-drop">Fotografía la etiqueta o placa del producto.<div class="pickbtns"><label class="primary small">📷 Tomar foto<input type="file" id="productPhoto" accept="image/*" capture="environment" class="hidden" data-photo="product"></label><label class="secondary small">🖼 Elegir de mis archivos<input type="file" accept="image/*" class="hidden" data-photo="product"></label></div><img id="productPreview" class="preview hidden" alt="Vista previa"></div><div id="deskOcrPanel"></div></div>
+              <div class="field full"><h2>2. Revisa y completa los datos</h2></div>
               <div class="field"><label>Nombre del producto *</label><input class="input" name="name" required placeholder="Ej. Cable EVA 2,5 mm²"></div>
-              <div class="field"><label>Categoría</label><select name="category"><option>Material eléctrico</option><option>Herramientas</option><option>Equipos</option><option>Repuestos</option><option>EPP</option><option>Otros</option></select></div>
-              <div class="field"><label>Unidad de medida *</label><select name="unit"><option>unidad</option><option>metro</option><option>rollo</option><option>caja</option><option>kg</option><option>litro</option><option>set</option><option>par</option></select></div>
-              <div class="field"><label>Stock inicial</label><input class="input" name="stock" type="number" min="0" step="0.01" value="0"></div>
-              <div class="field"><label>Stock mínimo</label><input class="input" name="min" type="number" min="0" step="0.01" value="0"></div>
-              <div class="field"><label>Ubicación</label><select name="location" id="productLocation"></select></div>
-              <div class="field"><label>Código NetSuite (Item)</label><input class="input" name="nsItem" placeholder="Opcional"></div>
-              <div class="field full"><label>Fotografía del producto *</label><div class="photo-drop">Toma una fotografía o elige una de tus archivos<div class="pickbtns"><label class="primary small">📷 Tomar foto<input type="file" id="productPhoto" accept="image/*" capture="environment" class="hidden" data-photo="product"></label><label class="secondary small">🖼 Elegir de mis archivos<input type="file" accept="image/*" class="hidden" data-photo="product"></label></div><img id="productPreview" class="preview hidden" alt="Vista previa"></div></div>
-              <div class="field full"><label>Observaciones</label><textarea class="input" name="notes" rows="2" placeholder="Marca, modelo, especificaciones…"></textarea></div>
+              <div class="field"><label>Marca *</label><input class="input" name="brand" required placeholder="Marca o Sin marca"></div>
+              <div class="field"><label>Modelo o referencia *</label><input class="input" name="model" required placeholder="Referencia o No identificado"></div>
+              <div class="field"><label>Categoría *</label><select name="category" required><option value="">Seleccionar</option><option>Material eléctrico</option><option>Herramientas</option><option>Equipos</option><option>Repuestos</option><option>EPP</option><option>Otros</option></select></div>
+              <div class="field"><label>Unidad de medida *</label><select name="unit" required><option value="">Seleccionar</option><option>unidad</option><option>metro</option><option>rollo</option><option>caja</option><option>kg</option><option>litro</option><option>set</option><option>par</option></select></div>
+              <div class="field"><label>Stock inicial *</label><input class="input" name="stock" type="number" min="0" step="any" required placeholder="Cantidad real"></div>
+              <div class="field"><label>Stock mínimo *</label><input class="input" name="min" type="number" min="0" step="any" required placeholder="0 si no aplica"></div>
+              <div class="field"><label>Ubicación (estante o nivel) *</label><select name="location" id="productLocation" required></select></div>
+              <div class="field"><label>Código interno (automático)</label><input class="input" name="code" readonly placeholder="Se asigna al guardar"></div>
+              <div class="field full"><label>Observaciones *</label><textarea class="input" name="notes" rows="2" required placeholder="Especificaciones o Sin observaciones"></textarea></div>
             </div>
             <div class="actions"><button type="reset" class="secondary" id="resetProduct">Limpiar</button><button class="primary" type="submit">Guardar producto</button></div>
           </form>
@@ -653,7 +655,7 @@ function renderActivity() {
 }
 
 function renderSelects() {
-  const locOpts = '<option value="">Sin ubicación</option>' + state.locations.map((l) => `<option value="${esc(l._id)}">${esc(l.code)} — ${esc(l.description || '')}</option>`).join('');
+  const locOpts = captureLocationOptions('');
   const pl = $('#productLocation'); const keep = pl.value; pl.innerHTML = locOpts; pl.value = keep;
   const mp = $('#movementProduct'); const keepP = mp.value;
   mp.innerHTML = state.products.map((p) => `<option value="${esc(p._id)}">${esc(p.code)} — ${esc(p.name)} (stock: ${fmt(p.stock)} ${esc(p.unit)})</option>`).join('');
@@ -1016,24 +1018,23 @@ locForm.onsubmit = async (e) => {
 
 /* ================= Productos ================= */
 let productPhotoData = '';
-$('#resetProduct').onclick = () => { productPhotoData = ''; $('#productPreview').classList.add('hidden'); };
+$('#resetProduct').onclick = () => { productPhotoData = ''; $('#productPreview').classList.add('hidden'); $('#deskOcrPanel').innerHTML=captureOcrPanel('desk'); };
 $('#productForm').onsubmit = async (e) => {
   e.preventDefault();
-  if (!productPhotoData) return toast('Debes adjuntar una fotografía del producto.');
-  const form = e.target, btn = form.querySelector('[type=submit]'); btn.disabled = true;
-  try {
-    const f = new FormData(form);
-    const photoUrl = await store.uploadPhoto(productPhotoData);
-    await store.createProduct({
-      code: f.get('code').trim().toUpperCase(), name: f.get('name').trim(), category: f.get('category'), unit: f.get('unit'),
-      stock: Number(f.get('stock') || 0), min: Number(f.get('min') || 0), location: f.get('location') || null,
-      photoUrl, notes: f.get('notes').trim(), netsuite: { itemId: f.get('nsItem').trim() }, person: currentUser,
-    });
-    form.reset(); productPhotoData = ''; $('#productPreview').classList.add('hidden');
-    await refresh();
-    toast('Producto registrado correctamente.');
-    showView('dashboard');
-  } catch (err) { toast(err.message); } finally { btn.disabled = false; }
+  if(!productPhotoData)return toast('Debes adjuntar una fotografía del producto.');
+  const form=e.target, f=new FormData(form), btn=form.querySelector('[type=submit]');
+  const name=String(f.get('name')||'').trim(), brand=String(f.get('brand')||'').trim(), model=String(f.get('model')||'').trim(), obs=String(f.get('notes')||'').trim(), loc=String(f.get('location')||''), stock=Number(f.get('stock')),min=Number(f.get('min'));
+  if(!name||!brand||!model||!obs)return toast('Completa nombre, marca, modelo/referencia y observaciones.');
+  if(!captureLocations().some(x=>x._id===loc))return toast('Selecciona una ubicación de conteo válida.');
+  if(!CATS.includes(f.get('category'))||!UNITS.includes(f.get('unit')))return toast('Selecciona categoría y unidad.');
+  if(f.get('stock')===''||!Number.isFinite(stock)||stock<0||f.get('min')===''||!Number.isFinite(min)||min<0)return toast('Ingresa stock inicial y mínimo válidos.');
+  btn.disabled=true;
+  try{
+    const photoUrl=await store.uploadPhoto(productPhotoData);
+    await store.createProduct({code:'',name,category:f.get('category'),unit:f.get('unit'),stock,min,location:loc,photoUrl,notes:captureNotes(brand,model,obs),person:currentUser});
+    form.reset();productPhotoData='';$('#productPreview').classList.add('hidden');$('#deskOcrPanel').innerHTML=captureOcrPanel('desk');
+    await refresh();toast('Producto registrado correctamente.');showView('dashboard');
+  }catch(err){toast(err.message);}finally{btn.disabled=false;}
 };
 
 /* ================= Movimientos ================= */
@@ -1073,8 +1074,9 @@ $('#discardSearch').onclick = discardSearchPhoto;
 // Cada foto tiene dos botones (📷 Tomar foto / 🖼 Mis archivos) con el mismo data-photo.
 const photoHandlers = {
   async product(f) {
-    productPhotoData = await readImage(f);
+    productPhotoData = await readImage(f,1800);
     const i = $('#productPreview'); i.src = productPhotoData; i.classList.remove('hidden');
+    captureReadLabel('desk');
   },
   locnew(f) {
     locNewFile = f;
@@ -1171,7 +1173,7 @@ function bodHome() {
        <div class="legend"><span><i style="border-color:#18865b;background:rgba(24,134,91,.2)"></i>Contado</span><span><i style="border-color:#8f99a4;border-style:dashed"></i>Pendiente</span></div>`
     : '';
   return `${bodHeader()}
-    <button type="button" class="primary big" data-bodgo="newShelf">＋ Nuevo estante</button>
+    <button type="button" class="primary big" data-bodgo="quickProduct">＋ Agregar producto</button><button type="button" class="secondary big" data-bodgo="newShelf" style="margin-top:8px">＋ Nuevo estante</button>
     ${plan}
     <input class="input" id="bodQ" placeholder="Buscar estante o producto…" value="${esc(bod.q)}" style="margin-top:14px">
     <div id="bodList"></div>`;
@@ -1213,30 +1215,116 @@ function bodShelf() {
 }
 
 /* --- Producto (nuevo o corrección) --- */
+
+/* === Captura por fotografía: OCR local y ficha completa === */
+let captureOcrLoad;
+let captureOcrSeq = 0;
+function captureLocations(selected) {
+  const all = whLocs();
+  return all.filter(l => l._id === selected || !all.some(x => x.code.startsWith(l.code + '-N') && /^N\d{2}$/.test(x.level || '')))
+    .sort((a,b) => a.code.localeCompare(b.code));
+}
+function captureLocationOptions(selected) {
+  return '<option value="">Seleccionar estante o nivel</option>' + captureLocations(selected).map(l => '<option value="'+esc(l._id)+'" '+(l._id===selected?'selected':'')+'>'+esc(l.code)+' — '+esc(l.description || '')+'</option>').join('');
+}
+function captureNotesParts(raw) {
+  const s = String(raw || '');
+  const field = label => (s.match(new RegExp('^'+label+':\\s*(.*)$','mi')) || [])[1] || '';
+  return {brand:field('Marca'), model:field('Modelo/referencia'), obs:field('Observaciones') || (s && !/^Marca:/im.test(s) ? s : '')};
+}
+function captureNotes(brand,model,obs) {
+  return 'Marca: '+brand.trim()+'\nModelo/referencia: '+model.trim()+'\nObservaciones: '+obs.trim();
+}
+function captureOcrPanel(prefix) {
+  return '<div class="panel" style="margin-top:10px;padding:11px"><p class="muted" id="'+prefix+'OcrStatus" role="status" aria-live="polite">La foto de una etiqueta puede sugerir nombre, marca y referencia. Verifica los datos antes de guardar.</p><button type="button" class="secondary small" data-capture-ocr="'+prefix+'">Leer etiqueta nuevamente</button><details style="margin-top:6px"><summary class="muted">Texto detectado</summary><textarea id="'+prefix+'OcrText" class="input" rows="3" readonly aria-label="Texto detectado de la etiqueta"></textarea></details></div>';
+}
+function captureLabelFields(text) {
+  const lines=String(text||'').split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,50);
+  const labeled = labels => {
+    const re=new RegExp('^(?:'+labels+')\\s*[:#=\\-]\\s*(.{2,100})$','i');
+    for(const line of lines){const m=line.match(re);if(m)return m[1].trim();}
+    return '';
+  };
+  const named=labeled('nombre|producto|product(?: name)?|descripci[oó]n|description|denominaci[oó]n');
+  const model=labeled('modelo|model|referencia|ref\\.?|p\\/?n|part\\s*(?:no\\.?|number)|cat\\.?\\s*(?:no\\.?|number)|type|tipo');
+  const brand=labeled('marca|brand|fabricante|manufacturer') || (lines.join(' ').match(/\b(Schneider Electric|Siemens|Rittal|ABB|GE Vernova|Eaton|Legrand|Phoenix Contact|WAGO|Weidm[uü]ller|Rockwell|Hager|Bosch|Makita|DeWalt)\b/i)||[])[0] || '';
+  const descriptive = lines.find(l=>l!==brand && l.length>=6 && l.length<=90 && (l.match(/[a-záéíóúñ]/gi)||[]).length>=5 && !/^(marca|brand|fabricante|model|modelo|referencia|ref|p\/n|part|serial|s\/n|sku|lote|made in|www\.|https?:|ean|barcode|c[oó]digo)\b/i.test(l) && !/^\d/.test(l));
+  return {name:named||descriptive||'',brand,model};
+}
+function captureLoadOcr() {
+  if(window.Tesseract?.createWorker)return Promise.resolve(window.Tesseract);
+  if(!captureOcrLoad)captureOcrLoad=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    script.crossOrigin='anonymous';
+    const timer=setTimeout(()=>{script.remove();reject(new Error('No se pudo cargar la lectura de etiquetas.'));},20000);
+    script.onload=()=>{clearTimeout(timer);window.Tesseract?.createWorker?resolve(window.Tesseract):reject(new Error('Lector no disponible.'));};
+    script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error('Lector no disponible.'));};
+    document.head.appendChild(script);
+  }).catch(e=>{captureOcrLoad=null;throw e;});
+  return captureOcrLoad;
+}
+async function captureReadLabel(prefix) {
+  const mobile=prefix==='bp';
+  const photo=mobile?bod.photo:productPhotoData;
+  const form=mobile?$('#bodProdForm'):$('#productForm');
+  if(!photo||!form){toast('Primero toma o selecciona la foto.');return;}
+  const key=++captureOcrSeq;
+  const status=$('#'+prefix+'OcrStatus'),raw=$('#'+prefix+'OcrText');
+  if(!status||!raw)return;
+  const button=form.querySelector('[data-capture-ocr]');
+  const isCurrent=()=>key===captureOcrSeq&&form.isConnected&&(mobile?bod.photo:productPhotoData)===photo;
+  status.textContent='Leyendo etiqueta… La primera lectura puede tardar. Puedes completar los campos manualmente.';
+  raw.value='';button.disabled=true;
+  let worker;
+  try {
+    const lib=await captureLoadOcr();
+    if(!isCurrent())return;
+    worker=await lib.createWorker('spa+eng',1,{logger:m=>{if(isCurrent()&&m.status==='recognizing text')status.textContent='Leyendo etiqueta… '+Math.round((m.progress||0)*100)+'%';}});
+    if(!isCurrent())return;
+    const result=await worker.recognize(photo);
+    if(!isCurrent())return;
+    const text=String(result.data.text||'').trim();
+    raw.value=text;
+    if(!text){status.textContent='No se pudo leer texto. Repite con una foto nítida o completa los campos manualmente.';return;}
+    const fields=captureLabelFields(text);
+    let applied=0;
+    for(const [name,value] of Object.entries(fields)){
+      const input=form.querySelector('[name="'+name+'"]');
+      if(input&&value&&!input.value.trim()){input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));applied++;}
+    }
+    status.textContent=applied?'Lectura completada: '+applied+' sugerencia(s). Corrige y verifica antes de guardar.':'Texto detectado. Abre “Texto detectado” y completa los campos que faltan.';
+  } catch(e) {
+    if(isCurrent())status.textContent='No se pudo leer la etiqueta. Puedes repetir la foto o completar todos los campos manualmente.';
+  } finally {
+    if(worker)try{await worker.terminate();}catch{}
+    if(isCurrent())button.disabled=false;
+  }
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-capture-ocr]');
+  if(btn)captureReadLabel(btn.dataset.captureOcr);
+});
+
+$('#deskOcrPanel').innerHTML=captureOcrPanel('desk');
 function bodProduct() {
-  const p = prodById(bod.prodId), l = locById(bod.locId);
-  const photoBox = bod.photo ? `<img class="bigphoto" src="${esc(bod.photo)}" alt="Foto del producto">` : '<div class="bigphoto" style="aspect-ratio:16/9">📷<br>Foto del producto (obligatoria)</div>';
-  return `<button type="button" class="backbtn" data-bodgo="shelf">‹ Estante ${esc(l?.code || '')}</button>
-    <h1 style="font-size:22px;margin:0 0 12px">${p ? 'Corregir producto' : `Nuevo producto en ${esc(l?.code || '')}`}</h1>
-    <form id="bodProdForm" class="stack" autocomplete="off">
-      <div><div id="bodPhotoBox">${photoBox}</div>${pickBtns('bodprod', !bod.photo)}<p class="muted" style="text-align:center;margin:6px 0 0">Que se vea la etiqueta o la placa del producto.</p></div>
-      <div class="field"><label>Nombre del producto *</label><input class="input" id="bpName" name="name" required value="${esc(p?.name || '')}" placeholder="Ej. Cable solar 6 mm² negro"></div>
-      <div id="bodDup"></div>
-      <div class="formgrid">
-        <div class="field"><label>Categoría</label><select id="bpCat" name="category">${opts(CATS, p?.category || 'Material eléctrico')}</select></div>
-        <div class="field"><label>Unidad</label><select id="bpUnit" name="unit">${opts(UNITS, p?.unit || 'unidad')}</select></div>
-      </div>
-      <div class="field"><label>Cantidad contada *${p ? ` <span class="muted">(registrado: ${fmt(p.stock)})</span>` : ''}</label>
-        <div class="qty"><button type="button" data-q="-1" aria-label="Restar">−</button><input class="input" id="bpQty" name="qty" type="number" min="0" step="any" inputmode="decimal" required value="${p ? p.stock : ''}" placeholder="0"><button type="button" data-q="1" aria-label="Sumar">＋</button></div></div>
-      <details><summary class="muted" style="cursor:pointer;padding:6px 0">Más datos (código, mínimo, marca${p ? ', estante' : ''})</summary>
-        <div class="stack" style="margin-top:8px">
-          <div class="field"><label>Código</label><input class="input" id="bpCode" name="code" value="${esc(p?.code || '')}" placeholder="Automático según categoría (ej. MAT-0008)"></div>
-          <div class="field"><label>Stock mínimo</label><input class="input" id="bpMin" name="min" type="number" min="0" step="any" value="${p ? p.min || 0 : 0}"></div>
-          ${p ? `<div class="field"><label>Estante</label><select id="bpLoc" name="location">${whLocs().map((x) => `<option value="${esc(x._id)}" ${x._id === p.location ? 'selected' : ''}>${esc(x.code)} — ${esc(x.description || '')}</option>`).join('')}</select></div>` : ''}
-          <div class="field"><label>Marca, modelo u observaciones</label><textarea class="input" id="bpNotes" name="notes" rows="2">${esc(p?.notes || '')}</textarea></div>
-        </div></details>
-      <button class="primary big" type="submit">${p ? 'Guardar corrección' : 'Guardar producto'}</button>
-    </form>`;
+  const p=prodById(bod.prodId),l=locById(bod.locId),meta=captureNotesParts(p?.notes);
+  const photoBox=bod.photo?'<img class="bigphoto" src="'+esc(bod.photo)+'" alt="Foto del producto">':'<div class="bigphoto" style="aspect-ratio:16/9">📷<br>Foto del producto (obligatoria)</div>';
+  const title=p?'Corregir producto':(l?'Nuevo producto en '+l.code:'Nuevo producto');
+  const selectOpts=(list,sel)=>'<option value="">Seleccionar</option>'+opts(list,sel);
+  return '<button type="button" class="backbtn" data-bodgo="'+(l?'shelf':'home')+'">‹ '+(l?'Estante '+esc(l.code):'Estantes')+'</button>'
+    +'<h1 style="font-size:22px;margin:0 0 12px">'+esc(title)+'</h1>'
+    +'<form id="bodProdForm" class="stack" autocomplete="off">'
+    +'<div><h2>1. Fotografía del producto *</h2><div id="bodPhotoBox">'+photoBox+'</div>'+pickBtns('bodprod',!bod.photo)+'<p class="muted" style="text-align:center;margin:6px 0 0">Fotografía la etiqueta o placa. Se leerá en tu dispositivo para sugerir datos.</p>'+captureOcrPanel('bp')+'</div>'
+    +'<h2>2. Revisa y completa los datos</h2>'
+    +'<div class="field"><label>Ubicación (estante o nivel) *</label><select id="bpLoc" name="location" required>'+captureLocationOptions(p?.location||bod.locId)+'</select></div>'
+    +'<div class="field"><label>Nombre del producto *</label><input class="input" id="bpName" name="name" required value="'+esc(p?.name||'')+'" placeholder="Ej. Interruptor automático"></div><div id="bodDup"></div>'
+    +'<div class="formgrid"><div class="field"><label>Marca *</label><input class="input" name="brand" required value="'+esc(meta.brand)+'" placeholder="Marca o Sin marca"></div><div class="field"><label>Modelo o referencia *</label><input class="input" name="model" required value="'+esc(meta.model)+'" placeholder="Referencia o No identificado"></div></div>'
+    +'<div class="formgrid"><div class="field"><label>Categoría *</label><select id="bpCat" name="category" required>'+selectOpts(CATS,p?.category||'')+'</select></div><div class="field"><label>Unidad de medida *</label><select id="bpUnit" name="unit" required>'+selectOpts(UNITS,p?.unit||'')+'</select></div></div>'
+    +'<div class="field"><label>Cantidad contada *'+(p?' <span class="muted">(registrado: '+fmt(p.stock)+')</span>':'')+'</label><div class="qty"><button type="button" data-q="-1" aria-label="Restar">−</button><input class="input" id="bpQty" name="qty" type="number" min="0" step="any" inputmode="decimal" required value="'+(p?p.stock:'')+'" placeholder="Cantidad real"><button type="button" data-q="1" aria-label="Sumar">＋</button></div></div>'
+    +'<div class="formgrid"><div class="field"><label>Stock mínimo *</label><input class="input" id="bpMin" name="min" type="number" min="0" step="any" required value="'+(p?p.min||0:'')+'" placeholder="0 si no aplica"></div><div class="field"><label>Código interno (automático)</label><input class="input" id="bpCode" name="code" readonly value="'+esc(p?.code||'')+'" placeholder="Se asigna al guardar"></div></div>'
+    +'<div class="field"><label>Observaciones *</label><textarea class="input" id="bpNotes" name="notes" required rows="2" placeholder="Especificaciones o Sin observaciones">'+esc(meta.obs)+'</textarea></div>'
+    +'<button class="primary big" type="submit">'+(p?'Guardar corrección':'Guardar producto')+'</button></form>';
 }
 function similarProducts(name, exceptId) {
   const na = norm(name);
@@ -1294,6 +1382,7 @@ $('#bodScreen').addEventListener('click', async (e) => {
   const go = t.closest('[data-bodgo]');
   if (go) {
     const s = go.dataset.bodgo;
+    if (s === 'quickProduct') { bod.prodId=null; bod.locId=null; bod.photo=''; return goBod('product'); }
     if (s === 'product') { bod.prodId = null; bod.photo = ''; }
     if (s === 'newShelf') { bod.shelfPhoto = ''; bod.pick = null; }
     goBod(s);
@@ -1346,33 +1435,26 @@ $('#bodScreen').addEventListener('submit', async (e) => {
 });
 
 async function saveBodProduct() {
-  const p = prodById(bod.prodId);
-  const name = $('#bpName').value.trim(), qty = Number($('#bpQty').value);
-  if (!bod.photo) return toast('Falta la foto del producto.');
-  if (!name) return toast('Falta el nombre del producto.');
-  if ($('#bpQty').value === '' || !(qty >= 0)) return toast('Ingresa la cantidad contada.');
-  const data = {
-    name, category: $('#bpCat').value, unit: $('#bpUnit').value, min: Number($('#bpMin').value) || 0,
-    notes: $('#bpNotes').value.trim(), code: $('#bpCode').value.trim().toUpperCase(),
-  };
-  if (!p) {
-    const photoUrl = await store.uploadPhoto(bod.photo);
-    const created = await store.createProduct({ ...data, stock: qty, location: bod.locId, photoUrl, person: currentUser });
-    await refresh();
-    toast(`Guardado: ${created.code}. Puedes agregar el siguiente.`);
-  } else {
-    const before = p.stock, unit = p.unit;
-    const patch = { ...data, location: $('#bpLoc').value };
-    if (!patch.code) delete patch.code;
-    if (bod.photo !== p.photoUrl) patch.photoUrl = await store.uploadPhoto(bod.photo);
-    await store.updateProduct(p._id, patch);
-    if (qty !== before) await store.createMovement({ product: p._id, type: 'Ajuste', countedQty: qty, person: currentUser, notes: 'Corrección en levantamiento' });
-    bod.locId = patch.location;
-    await refresh();
-    toast(qty !== before ? `Corregido: ${fmt(before)} → ${fmt(qty)} ${unit}.` : 'Cambios guardados.');
+  const p=prodById(bod.prodId),form=$('#bodProdForm'),f=new FormData(form);
+  const name=String(f.get('name')||'').trim(),brand=String(f.get('brand')||'').trim(),model=String(f.get('model')||'').trim(),obs=String(f.get('notes')||'').trim(),loc=String(f.get('location')||''),qty=Number(f.get('qty')),min=Number(f.get('min'));
+  if(!bod.photo)return toast('Falta la foto del producto.');
+  if(!name||!brand||!model||!obs)return toast('Completa nombre, marca, modelo/referencia y observaciones.');
+  if(!captureLocations(p?.location).some(x=>x._id===loc))return toast('Selecciona una ubicación de conteo válida.');
+  if(!CATS.includes(f.get('category'))||!UNITS.includes(f.get('unit')))return toast('Selecciona categoría y unidad.');
+  if(f.get('qty')===''||!Number.isFinite(qty)||qty<0||f.get('min')===''||!Number.isFinite(min)||min<0)return toast('Ingresa cantidad contada y stock mínimo válidos.');
+  const data={name,category:f.get('category'),unit:f.get('unit'),min,notes:captureNotes(brand,model,obs)};
+  if(!p){
+    const photoUrl=await store.uploadPhoto(bod.photo);
+    const created=await store.createProduct({...data,code:'',stock:qty,location:loc,photoUrl,person:currentUser});
+    await refresh();toast('Guardado: '+created.code+'. Puedes agregar el siguiente.');
+  }else{
+    const before=p.stock,patch={...data,location:loc};
+    if(bod.photo!==p.photoUrl)patch.photoUrl=await store.uploadPhoto(bod.photo);
+    await store.updateProduct(p._id,patch);
+    if(qty!==before)await store.createMovement({product:p._id,type:'Ajuste',countedQty:qty,person:currentUser,notes:'Corrección en levantamiento'});
+    await refresh();toast('Cambios guardados.');
   }
-  bod.prodId = null; bod.photo = '';
-  goBod('shelf');
+  bod.locId=loc;bod.prodId=null;bod.photo='';goBod('shelf');
 }
 
 async function saveBodShelf() {
@@ -1396,8 +1478,9 @@ async function saveBodShelf() {
 // Fotos de la vista del bodeguero (se suman a los manejadores generales)
 Object.assign(photoHandlers, {
   async bodprod(f) {
-    bod.photo = await readImage(f);
+    bod.photo = await readImage(f,1800);
     $('#bodPhotoBox').innerHTML = `<img class="bigphoto" src="${esc(bod.photo)}" alt="Foto del producto">`;
+    captureReadLabel('bp');
   },
   async bodshelf(f) {
     bod.shelfPhoto = await readImage(f, 1200);
