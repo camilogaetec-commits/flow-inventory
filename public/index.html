@@ -205,6 +205,39 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
 #flowAccess .access-message{min-height:22px;font-size:13px;color:#8b4032}
 #flowLogoutDesktop{margin-top:8px}
 @media(max-width:480px){#flowAccess{padding:18px}#flowAccess .access-card{padding:24px;border-radius:14px}}
+
+/* Etiquetas internas de Flow Energy: vectoriales, previsualización e impresión. */
+#flowLabelDialog{width:min(700px,94vw);max-height:90vh;overflow:auto;color:var(--ink);background:#fff}
+#flowLabelDialog .flow-label-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+#flowLabelDialog .flow-label-top h2{font-size:21px;margin:0}
+#flowLabelList{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:5px;margin-top:7px}
+.flow-label-choice{display:flex;gap:10px;align-items:center;padding:8px;border-bottom:1px solid #e5e8eb;cursor:pointer}
+.flow-label-choice:last-child{border-bottom:0}
+.flow-label-choice input{accent-color:var(--accent);width:18px;height:18px;flex:none}
+.flow-label-choice span{min-width:0;overflow-wrap:anywhere}
+.flow-label-choice small{display:block;color:#66717b}
+.flow-label-preview{margin:12px 0;padding:13px;background:#eef1f4;border-radius:8px;display:flex;justify-content:center;overflow:auto}
+.flow-label-card{width:60mm;height:40mm;box-sizing:border-box;background:#fff;color:#111;border:1px solid #777;padding:1.6mm 1.8mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-family:Arial,sans-serif;gap:.4mm;break-inside:avoid;page-break-inside:avoid;overflow:hidden;flex:none}
+.flow-label-card.flow-label-wide{width:80mm;height:50mm;padding:2mm 2.2mm}
+.flow-label-brand{font-size:10.5pt;font-weight:900;letter-spacing:.8pt;line-height:1;white-space:nowrap;border-bottom:.35mm solid #111;width:100%;text-align:center;padding-bottom:1mm}
+.flow-label-name{font-size:8pt;font-weight:700;line-height:1.1;text-align:center;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.flow-label-card svg{width:100%;height:13mm;display:block;flex-shrink:0;background:white;max-height:none}
+.flow-label-card.flow-label-wide svg{height:17mm}
+.flow-label-code{font-family:monospace;font-size:8.5pt;font-weight:bold;text-align:center;line-height:1.1;overflow-wrap:anywhere}
+.flow-label-foot{font-size:6.5pt;text-align:center;line-height:1.1;width:100%;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flow-label-action{margin-top:4px;white-space:nowrap}
+#flowLabelPrint{display:none}
+@media print {
+  html.flow-label-print,html.flow-label-print body{margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important;background:white!important;color:black!important}
+  html.flow-label-print body>:not(#flowLabelPrint){display:none!important}
+  html.flow-label-print body #flowLabelPrint{display:block!important;position:static!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;overflow:visible!important;background:white!important}
+  #flowLabelPrint .flow-label-card{margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact;box-shadow:none}
+  #flowLabelPrint .flow-label-sheet{display:grid;grid-template-columns:repeat(3,60mm);grid-auto-rows:40mm;gap:2mm;justify-content:center;align-content:start;break-inside:avoid;break-after:page;page-break-after:always}
+  #flowLabelPrint .flow-label-sheet:last-child{break-after:auto;page-break-after:auto}
+  #flowLabelPrint .flow-label-thermal{break-after:page;page-break-after:always;width:fit-content;margin:0;padding:0}
+  #flowLabelPrint .flow-label-thermal:last-child{break-after:auto;page-break-after:auto}
+  #flowLabelPrint .flow-label-thermal .flow-label-card{border-color:transparent}
+}
 </style>
 </head>
 <body>
@@ -238,7 +271,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
       <section class="view active" id="dashboard">
         <div class="heading">
           <div><h1>Control de bodega</h1><p>Stock real, fotografía y ubicación de cada material.</p></div>
-          <div class="btns"><button class="secondary" id="exportBtn">Exportar CSV</button><button class="primary" data-go="products">＋ Registrar producto</button></div>
+          <div class="btns"><button type="button" class="secondary" data-flow-label-all>▤ Etiquetas Flow</button><button class="secondary" id="exportBtn">Exportar CSV</button><button class="primary" data-go="products">＋ Registrar producto</button></div>
         </div>
         <div class="stats">
           <div class="stat"><label>Productos registrados</label><strong id="sProducts">0</strong><small>Referencias activas</small></div>
@@ -250,7 +283,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
           <div class="panel">
             <h2>Productos en bodega</h2>
             <div class="toolbar"><input class="input" id="dashSearch" placeholder="Buscar por código de barras, código, nombre o ubicación…"></div>
-            <div class="tablewrap"><table><thead><tr><th>Producto</th><th>Stock</th><th>Ubicación</th><th>Estado</th></tr></thead><tbody id="productRows"></tbody></table></div>
+            <div class="tablewrap"><table><thead><tr><th>Producto</th><th>Stock</th><th>Ubicación</th><th>Estado</th><th>Etiqueta</th></tr></thead><tbody id="productRows"></tbody></table></div>
             <p class="muted" style="margin:10px 0 0">Toca un producto para verlo en el mapa.</p>
           </div>
           <div class="panel"><h2>Últimos movimientos</h2><div class="activity" id="activity"></div></div>
@@ -382,6 +415,22 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
   <button data-bod="full"><b>⚙</b>Modo completo</button>
 </nav>
 <div id="toast" class="toast hidden"></div>
+
+
+<dialog id="flowLabelDialog" aria-labelledby="flowLabelTitle">
+  <div class="flow-label-top"><h2 id="flowLabelTitle">Etiquetas Flow Energy</h2><button type="button" class="secondary small" id="flowLabelClose" aria-label="Cerrar etiquetas">✕</button></div>
+  <p class="muted" id="flowLabelSummary">Códigos internos para productos sin etiqueta del fabricante.</p>
+  <div class="formgrid">
+    <div class="field"><label for="flowLabelFormat">Formato de impresión</label><select id="flowLabelFormat"><option value="a4">A4 · 18 etiquetas por hoja (60 × 40 mm)</option><option value="thermal60">Térmica · 60 × 40 mm</option><option value="thermal80">Térmica · 80 × 50 mm</option></select></div>
+    <div class="field"><label for="flowLabelCopies">Copias por producto</label><input class="input" id="flowLabelCopies" type="number" min="1" max="100" step="1" value="1"></div>
+  </div>
+  <div id="flowLabelSelection"><div class="btns" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="secondary small" id="flowLabelSelectAll">Seleccionar todos</button><button type="button" class="secondary small" id="flowLabelDeselectAll">Quitar selección</button></div><div id="flowLabelList"></div></div>
+  <div class="flow-label-preview" id="flowLabelPreview" aria-label="Vista previa de etiqueta"></div>
+  <p id="flowLabelStatus" class="muted" role="status"></p>
+  <div class="actions"><button type="button" class="secondary" id="flowLabelTest">Imprimir prueba</button><button type="button" class="primary" id="flowLabelPrintBtn">Imprimir etiquetas</button></div>
+  <p class="muted" style="margin:9px 0 0;font-size:12px">En la impresora, selecciona el tamaño indicado, escala 100 % y desactiva encabezados y pies de página. No se modifica el stock.</p>
+</dialog>
+<div id="flowLabelPrint" aria-hidden="true"></div>
 
 <script>
 'use strict';
@@ -636,14 +685,14 @@ function renderAll() {
 }
 
 function renderProducts() {
-  const q = $('#dashSearch').value.toLowerCase();
-  const rows = state.products.filter((p) => (p.name + ' ' + p.code + ' ' + (p.barcode || '') + ' ' + (locById(p.location)?.code || '') + ' ' + (locById(p.location)?.description || '')).toLowerCase().includes(q));
+  const q = $('#dashSearch').value.toLowerCase().trim();
+  const rows = state.products.filter((p) => (p.name + ' ' + p.code + ' ' + flowLabelCode(p) + ' ' + (p.barcode || '') + ' ' + (locById(p.location)?.code || '') + ' ' + (locById(p.location)?.description || '')).toLowerCase().includes(q));
   $('#productRows').innerHTML = rows.length
     ? rows.map((p) => {
         const l = locById(p.location);
-        return `<tr class="clickable" data-loc="${esc(p.location || '')}"><td><div class="product">${imgOrPh(p.photoUrl)}<div><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: ' + esc(p.barcode) : ''} · ${esc(p.unit)}</div></div></div></td><td><b>${fmt(p.stock)}</b></td><td>${l ? `<span class="chip">${esc(l.code)}</span> <span class="muted">${esc(l.description || '')}</span>` : '<span class="chip none">Sin ubicación</span>'}</td><td><span class="pill ${pillCls(p)}">${statusOf(p)}</span></td></tr>`;
+        return `<tr class="clickable" data-loc="${esc(p.location || '')}"><td><div class="product">${imgOrPh(p.photoUrl)}<div><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: ' + esc(p.barcode) : ''} · ${esc(p.unit)}</div></div></div></td><td><b>${fmt(p.stock)}</b></td><td>${l ? `<span class="chip">${esc(l.code)}</span> <span class="muted">${esc(l.description || '')}</span>` : '<span class="chip none">Sin ubicación</span>'}</td><td><span class="pill ${pillCls(p)}">${statusOf(p)}</span></td><td>${flowLabelButton(p)}</td></tr>`;
       }).join('')
-    : '<tr><td colspan="4" class="empty">No hay productos coincidentes.</td></tr>';
+    : '<tr><td colspan="5" class="empty">No hay productos coincidentes.</td></tr>';
 }
 
 function renderActivity() {
@@ -735,7 +784,7 @@ const matchLabel = (s) => {
 function renderSearch() {
   const q = $('#searchText').value.toLowerCase().trim();
   let list = q
-    ? state.products.filter((p) => (p.name + ' ' + p.code + ' ' + (p.barcode || '') + ' ' + (p.notes || '')).toLowerCase().includes(q))
+    ? state.products.filter((p) => (p.name + ' ' + p.code + ' ' + flowLabelCode(p) + ' ' + (p.barcode || '') + ' ' + (p.notes || '')).toLowerCase().includes(q))
     : searchPhotoData ? [...state.products] : state.products.slice(0, 6);
   if (matchScores) list.sort((a, b) => (matchScores[b._id] ?? -1) - (matchScores[a._id] ?? -1));
   let hint = '';
@@ -1023,6 +1072,7 @@ function barcodeValue(value) { return String(value || '').trim(); }
 function productBarcodeIssue(value, exceptId) {
   const barcode=barcodeValue(value);
   if(!barcode) return '';
+  if(flowReadOwnCode(barcode)!==null) return 'Esta es una etiqueta interna de Flow. Busca el producto existente; no la registres como código del fabricante.';
   if(!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,127}$/.test(barcode)) return 'Código inválido. Usa letras, números, punto, guion o barra (hasta 128 caracteres).';
   const duplicate=state.products.find(p=>p.barcode===barcode && p._id!==exceptId);
   return duplicate ? 'Ya registrado: '+duplicate.name+' ('+duplicate.code+'). Corrige el producto existente.' : '';
@@ -1052,9 +1102,7 @@ document.addEventListener('keydown', e=> {
 function selectByBarcode() {
   const value=barcodeValue($('#movementBarcode').value);
   const status=$('#movementBarcodeStatus'), select=$('#movementProduct');
-  const matches=value ? state.products.filter(p=>p.barcode===value) : [];
-  const fallback=(!matches.length && value) ? state.products.filter(p=>p.code===value) : [];
-  const found=matches.length ? matches : fallback;
+  const found=flowFindScan(value);
   select.value='';
   if(found.length!==1) { status.textContent=found.length>1?'Código ambiguo. Selecciona manualmente.':'Código no encontrado. Revisa el código o selecciona el producto manualmente.';return; }
   select.value=found[0]._id;
@@ -1067,6 +1115,142 @@ $('#movementProduct').addEventListener('change',()=>{
   $('#movementBarcode').value='';
   $('#movementBarcodeStatus').textContent='Producto seleccionado manualmente. Verifica cantidad y confirma.';
 });
+/* ================= Etiquetas propias Flow Energy ================= */
+const FLOW_CODE128_WIDTHS='212222|222122|222221|121223|121322|131222|122213|122312|132212|221213|221312|231212|112232|122132|122231|113222|123122|123221|223211|221132|221231|213212|223112|312131|311222|321122|321221|312212|322112|322211|212123|212321|232121|111323|131123|131321|112313|132113|132311|211313|231113|231311|112133|112331|132131|113123|113321|133121|313121|211331|231131|213113|213311|213131|311123|311321|331121|312113|312311|332111|314111|221411|431111|111224|111422|121124|121421|141122|141221|112214|112412|122114|122411|142112|142211|241211|221114|413111|241112|134111|111242|121142|121241|114212|124112|124211|411212|421112|421211|212141|214121|412121|111143|111341|131141|114113|114311|411113|411311|113141|114131|311141|411131|211412|211214|211232|2331112'.split('|');
+function flowLabelCode(p) {
+  return p?.code ? 'FLOW:'+String(p.code).trim().toUpperCase() : '';
+}
+function flowReadOwnCode(value) {
+  const val=String(value||'').trim();
+  return /^FLOW:/i.test(val) ? val.slice(5).trim().toUpperCase() : null;
+}
+function flowFindScan(value) {
+  const val=String(value||'').trim(), ownCode=flowReadOwnCode(val);
+  if(ownCode!==null) return ownCode ? state.products.filter(p=>String(p.code||'').trim().toUpperCase()===ownCode) : [];
+  const manufacturer=val ? state.products.filter(p=>p.barcode===val) : [];
+  return manufacturer.length ? manufacturer : val ? state.products.filter(p=>p.code===val) : [];
+}
+function flowCanLabel(p) {
+  const val=flowLabelCode(p);
+  return !!(p && p.active!==false && !String(p.barcode||'').trim() && val.length>5 && val.length<=128 && /^[\x20-\x7e]+$/.test(val));
+}
+function flowCode128(value) {
+  if(!value||!/^[\x20-\x7e]+$/.test(value)) throw new Error('El código no es compatible con Code 128 B.');
+  // Inicio B (104), caracteres ASCII 32–126, suma ponderada módulo 103 y parada (106).
+  const data=Array.from(value,ch=>ch.charCodeAt(0)-32);
+  const checksum=data.reduce((sum,v,i)=>sum+v*(i+1),104)%103;
+  const codes=[104,...data,checksum,106];
+  let x=10;
+  const bars=[];
+  for(const c of codes){
+    for(const [i,d] of Array.from(FLOW_CODE128_WIDTHS[c]).entries()){
+      const w=Number(d);
+      if(i%2===0) bars.push({x,w});
+      x+=w;
+    }
+  }
+  return {codes,checksum,bars,width:x+10};
+}
+function flowBarcodeSvg(value) {
+  const enc=flowCode128(value);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+enc.width+' 48" preserveAspectRatio="none" role="img" aria-label="Código de barras '+esc(value)+'" shape-rendering="crispEdges"><rect width="'+enc.width+'" height="48" fill="white"/>'+enc.bars.map(b=>'<rect x="'+b.x+'" y="0" width="'+b.w+'" height="48" fill="#000"/>').join('')+'</svg>';
+}
+function flowLabelCard(p,format) {
+  const code=flowLabelCode(p), loc=p._flowTest ? 'Solo prueba de impresión' : (locById(p.location)?.code || 'Sin ubicación');
+  return '<div class="flow-label-card'+(format==='thermal80'?' flow-label-wide':'')+'"><div class="flow-label-brand">FLOW ENERGY</div><div class="flow-label-name">'+esc(p.name||p.code)+'</div>'+flowBarcodeSvg(code)+'<div class="flow-label-code">'+esc(code)+'</div><div class="flow-label-foot">'+esc(p._flowTest?loc:'Ubicación: '+loc+(p.unit?' · '+p.unit:''))+'</div></div>';
+}
+function flowLabelButton(p) {
+  return flowCanLabel(p) ? '<button class="secondary small flow-label-action" type="button" data-flow-label-id="'+esc(p._id)+'" title="Generar etiqueta propia Flow Energy">▤ Etiqueta</button>' : '';
+}
+const FLOW_LABEL_TEST={_id:'__flow_test__',code:'PRB-0000',name:'PRUEBA · NO USAR EN INVENTARIO',_flowTest:true};
+const flowLabelState={products:[],selected:new Set()};
+function flowLabelRows() {
+  const list=$('#flowLabelList');
+  list.innerHTML=flowLabelState.products.length ? flowLabelState.products.map(p=>'<label class="flow-label-choice"><input type="checkbox" data-flow-label-choice="'+esc(p._id)+'" '+(flowLabelState.selected.has(p._id)?'checked':'')+'><span><b>'+esc(p.name)+'</b><small>'+esc(flowLabelCode(p))+' · '+esc(locById(p.location)?.code||'Sin ubicación')+'</small></span></label>').join('') : '<div class="empty">No hay productos sin etiqueta del fabricante. Puedes imprimir una prueba.</div>';
+}
+function flowLabelSelected() {
+  return flowLabelState.products.filter(p=>flowLabelState.selected.has(p._id) && flowCanLabel(p));
+}
+function flowLabelCopies() {
+  const n=Number($('#flowLabelCopies').value);
+  return Number.isInteger(n)&&n>=1&&n<=100?n:0;
+}
+function flowLabelFit(p,format) {
+  const widthMm=format==='thermal80'?75:55.8;
+  return widthMm/flowCode128(flowLabelCode(p)).width>=0.23;
+}
+function flowLabelUpdate() {
+  const ps=flowLabelSelected(), format=$('#flowLabelFormat').value, copies=flowLabelCopies(), count=ps.length*copies;
+  $('#flowLabelPreview').innerHTML=flowLabelCard(ps[0]||FLOW_LABEL_TEST,format);
+  const noFit=ps.filter(p=>!flowLabelFit(p,format));
+  const status=$('#flowLabelStatus'), btn=$('#flowLabelPrintBtn');
+  btn.disabled=!ps.length||!copies||count>360||!!noFit.length;
+  if(!ps.length) status.textContent='Vista previa de prueba. Selecciona productos para imprimir etiquetas reales.';
+  else if(!copies) status.textContent='Indica entre 1 y 100 copias por producto.';
+  else if(count>360) status.textContent='Máximo 360 etiquetas por impresión. Reduce la selección o las copias.';
+  else if(noFit.length) status.textContent=noFit.length+' código(s) demasiado largo(s) para una lectura confiable en este formato. Selecciona un tamaño mayor o quítalos de la selección.';
+  else status.textContent=count+' etiqueta(s) · '+ps.length+' referencia(s)'+(format==='a4'?' · '+Math.ceil(count/18)+' hoja(s) A4':'')+'.';
+  btn.textContent=count&&count<=360?'Imprimir '+count+' etiqueta'+(count===1?'':'s'):'Imprimir etiquetas';
+}
+function openFlowLabels(products) {
+  if(!document.documentElement.classList.contains('flow-authorized'))return;
+  const eligible=(products||state.products).filter(flowCanLabel).sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+  flowLabelState.products=eligible;
+  flowLabelState.selected=new Set(eligible.map(p=>p._id));
+  $('#flowLabelCopies').value='1';
+  $('#flowLabelSummary').textContent=eligible.length+' producto(s) sin código del fabricante. La etiqueta se identifica por el código interno único de Flow.';
+  flowLabelRows();flowLabelUpdate();
+  const dlg=$('#flowLabelDialog');if(!dlg.open)dlg.showModal();
+}
+function flowPrintMarkup(ps,format,copies) {
+  const labels=ps.flatMap(p=>Array.from({length:copies},()=>flowLabelCard(p,format)));
+  if(format==='a4'){
+    const sheets=[];
+    for(let i=0;i<labels.length;i+=18)sheets.push('<section class="flow-label-sheet">'+labels.slice(i,i+18).join('')+'</section>');
+    return sheets.join('');
+  }
+  return labels.map(label=>'<section class="flow-label-thermal">'+label+'</section>').join('');
+}
+function flowPrintCleanup() {
+  document.documentElement.classList.remove('flow-label-print');
+  $('#flowLabelPrint').innerHTML='';
+  $('#flowLabelPageRule')?.remove();
+}
+function printFlowLabels(test=false) {
+  const ps=test?[FLOW_LABEL_TEST]:flowLabelSelected(), copies=test?1:flowLabelCopies(), format=$('#flowLabelFormat').value;
+  const pageRules={a4:'A4 portrait; margin: 9mm',thermal60:'60mm 40mm; margin: 0',thermal80:'80mm 50mm; margin: 0'};
+  if(!pageRules[format]||!ps.length||!copies||ps.length*copies>360||ps.some(p=>!flowLabelFit(p,format)))return;
+  flowPrintCleanup();
+  $('#flowLabelPrint').innerHTML=flowPrintMarkup(ps,format,copies);
+  const rule=document.createElement('style');rule.id='flowLabelPageRule';rule.textContent='@page { size: '+pageRules[format]+'; }';document.head.appendChild(rule);
+  document.documentElement.classList.add('flow-label-print');
+  // Impresión local del navegador: ninguna escritura en inventario.
+  try{window.print();}catch(err){flowPrintCleanup();toast('No se pudo abrir la impresión: '+err.message);}
+}
+window.addEventListener('afterprint',flowPrintCleanup);
+$('#flowLabelClose').onclick=()=>$('#flowLabelDialog').close();
+$('#flowLabelDialog').addEventListener('close',flowPrintCleanup);
+$('#flowLabelFormat').onchange=flowLabelUpdate;
+$('#flowLabelCopies').oninput=flowLabelUpdate;
+$('#flowLabelSelectAll').onclick=()=>{flowLabelState.selected=new Set(flowLabelState.products.map(p=>p._id));flowLabelRows();flowLabelUpdate();};
+$('#flowLabelDeselectAll').onclick=()=>{flowLabelState.selected.clear();flowLabelRows();flowLabelUpdate();};
+$('#flowLabelList').addEventListener('change',e=>{
+  const id=e.target.dataset.flowLabelChoice;if(!id)return;
+  if(e.target.checked)flowLabelState.selected.add(id);else flowLabelState.selected.delete(id);
+  flowLabelUpdate();
+});
+$('#flowLabelPrintBtn').onclick=()=>printFlowLabels(false);
+$('#flowLabelTest').onclick=()=>printFlowLabels(true);
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-flow-label-all],[data-flow-label-id],[data-flow-label-location]');
+  if(!btn)return;
+  e.preventDefault();e.stopPropagation();
+  if(btn.hasAttribute('data-flow-label-all'))return openFlowLabels();
+  if(btn.dataset.flowLabelLocation)return openFlowLabels(productsAt(btn.dataset.flowLabelLocation));
+  const p=prodById(btn.dataset.flowLabelId);if(p)openFlowLabels([p]);
+},true);
+/* ================= Fin etiquetas propias ================= */
+
 /* ================= Productos ================= */
 let productPhotoData = '';
 $('#resetProduct').onclick = () => { $('#deskBarcode').setCustomValidity('');$('#deskBarcodeStatus').textContent='Opcional si el producto no tiene etiqueta.';productPhotoData = ''; $('#productPreview').classList.add('hidden'); $('#deskOcrPanel').innerHTML=captureOcrPanel('desk'); };
@@ -1227,6 +1411,7 @@ function bodHome() {
     : '';
   return `${bodHeader()}
     <button type="button" class="primary big" data-bodgo="quickProduct">＋ Agregar producto</button><button type="button" class="secondary big" data-bodgo="newShelf" style="margin-top:8px">＋ Nuevo estante</button>
+    <button type="button" class="secondary big" data-flow-label-all style="margin-top:8px">▤ Etiquetas Flow</button>
     ${plan}
     <input class="input" id="bodQ" placeholder="Buscar estante, producto o código de barras…" value="${esc(bod.q)}" style="margin-top:14px">
     <div id="bodList"></div>`;
@@ -1235,7 +1420,7 @@ function renderBodList() {
   const box = $('#bodList'); if (!box) return;
   const q = norm(bod.q);
   const locs = whLocs()
-    .filter((l) => !q || norm(l.code + ' ' + l.description).includes(q) || productsAt(l._id).some((p) => norm(p.name + ' ' + p.code + ' ' + (p.barcode || '')).includes(q)))
+    .filter((l) => !q || norm(l.code + ' ' + l.description).includes(q) || productsAt(l._id).some((p) => norm(p.name + ' ' + p.code + ' ' + flowLabelCode(p) + ' ' + (p.barcode || '')).includes(q)))
     .sort((a, b) => a.code.localeCompare(b.code));
   if (!locs.length) { box.innerHTML = `<div class="empty">${whLocs().length ? 'Sin resultados.' : 'Aún no hay estantes. Crea el primero con “Nuevo estante”.'}</div>`; return; }
   const groups = {};
@@ -1258,8 +1443,8 @@ function bodShelf() {
     ${pickBtns('bodshelfphoto', !l.photoUrl)}
     <h1 style="margin:16px 0 6px;font-size:23px"><span class="chip" style="font-size:15px">${esc(l.code)}</span> ${esc(l.description || '')}</h1>
     <div>${stPill(l)} ${isCounted(l) && l.count.by ? `<span class="muted">por ${esc(l.count.by)}</span>` : ''}</div>
-    <div class="panel" style="margin-top:14px"><h2>Productos en este estante (${ps.length})</h2>
-      ${ps.length ? ps.map((p) => `<div class="prow" data-prod="${esc(p._id)}">${imgOrPh(p.photoUrl)}<div style="flex:1;min-width:0"><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: '+esc(p.barcode) : ''} · toca para corregir</div></div><div class="n">${fmt(p.stock)}<div class="muted" style="font-weight:600">${esc(p.unit)}</div></div></div>`).join('') : '<div class="empty">Aún no hay productos. Agrega el primero.</div>'}
+    <div class="panel" style="margin-top:14px"><h2>Productos en este estante (${ps.length})</h2>${ps.some(flowCanLabel)?`<button type="button" class="secondary small flow-label-action" data-flow-label-location="${esc(l._id)}">▤ Etiquetas del estante</button>`:''}
+      ${ps.length ? ps.map((p) => `<div class="prow" data-prod="${esc(p._id)}">${imgOrPh(p.photoUrl)}<div style="flex:1;min-width:0"><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: '+esc(p.barcode) : ''} · toca para corregir</div>${flowLabelButton(p)}</div><div class="n">${fmt(p.stock)}<div class="muted" style="font-weight:600">${esc(p.unit)}</div></div></div>`).join('') : '<div class="empty">Aún no hay productos. Agrega el primero.</div>'}
     </div>
     <div class="stack" style="margin-top:14px">
       <button type="button" class="primary big" data-bodgo="product">＋ Agregar producto aquí</button>
@@ -1454,6 +1639,7 @@ function bodProduct() {
   const selectOpts=(list,sel)=>'<option value="">Seleccionar</option>'+opts(list,sel);
   return '<button type="button" class="backbtn" data-bodgo="'+(l?'shelf':'home')+'">‹ '+(l?'Estante '+esc(l.code):'Estantes')+'</button>'
     +'<h1 style="font-size:22px;margin:0 0 12px">'+esc(title)+'</h1>'
+    +(p?flowLabelButton(p):'')
     +'<form id="bodProdForm" class="stack" autocomplete="off">'
     +'<div><h2>1. Fotografía del producto *</h2><div id="bodPhotoBox">'+photoBox+'</div>'+pickBtns('bodprod',!bod.photo)+'<p class="muted" style="text-align:center;margin:6px 0 0">Fotografía la etiqueta o placa. Se leerá en tu dispositivo para sugerir datos.</p>'+captureOcrPanel('bp')+'</div>'
     +'<h2>2. Revisa y completa los datos</h2>'
@@ -1983,7 +2169,7 @@ function buildFlowAccess() {
   }
   renderBodList=function(){
     const box=$('#bodList');if(!box)return;const q=norm(bod.q), all=whLocs();
-    const visible=all.filter(l=>q?norm(l.code+' '+l.description).includes(q)||productsAt(l._id).some(p=>norm(p.name+' '+p.code+' '+(p.barcode||'')).includes(q)):!parentOf(l)).sort((a,b)=>a.code.localeCompare(b.code));
+    const visible=all.filter(l=>q?norm(l.code+' '+l.description).includes(q)||productsAt(l._id).some(p=>norm(p.name+' '+p.code+' '+flowLabelCode(p)+' '+(p.barcode||'')).includes(q)):!parentOf(l)).sort((a,b)=>a.code.localeCompare(b.code));
     if(!visible.length){box.innerHTML='<div class="empty">Sin resultados.</div>';return;}
     const groups={};visible.forEach(l=>(groups[l.sector||'Sin sector']||=[]).push(l));
     box.innerHTML=Object.entries(groups).map(([sec,ls])=>{const locs=leaves(all.filter(l=>(l.sector||'Sin sector')===sec));return '<div class="sector">Sector '+esc(sec)+' · '+locs.filter(isCounted).length+'/'+locs.length+' contados</div><div class="stack">'+ls.map(shelfRow).join('')+'</div>';}).join('');
