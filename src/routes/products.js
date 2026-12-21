@@ -5,10 +5,16 @@ import Movement from '../models/Movement.js';
 import { escapeRegex, httpError, pick } from '../utils.js';
 
 const router = Router();
-const FIELDS = ['code', 'name', 'category', 'unit', 'min', 'location', 'photoUrl', 'notes', 'netsuite'];
+const FIELDS = ['code', 'barcode', 'name', 'category', 'unit', 'min', 'location', 'photoUrl', 'notes', 'netsuite'];
 
 function clean(data) {
   if (data.location === '') data.location = null;
+  if (Object.hasOwn(data, 'barcode')) {
+    if (data.barcode != null && typeof data.barcode !== 'string') throw httpError(400, 'El código de barras debe ser texto.');
+    const barcode = (data.barcode || '').trim();
+    if (barcode && !/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,127}$/.test(barcode)) throw httpError(400, 'Código de barras inválido: usa letras, números, punto, guion o barra, hasta 128 caracteres.');
+    data.barcode = barcode || null;
+  }
   return data;
 }
 
@@ -25,9 +31,10 @@ async function nextCode(category, session) {
 router.get('/', async (req, res) => {
   const filter = { active: true };
   if (req.query.location) filter.location = req.query.location;
+  if (typeof req.query.barcode === 'string') filter.barcode = req.query.barcode.trim();
   if (req.query.q) {
     const rx = new RegExp(escapeRegex(req.query.q), 'i');
-    filter.$or = [{ name: rx }, { code: rx }];
+    filter.$or = [{ name: rx }, { code: rx }, { barcode: rx }];
   }
   res.json(await Product.find(filter).sort({ name: 1 }).lean());
 });
@@ -58,6 +65,7 @@ function validateCapture(data, stock) {
 router.post('/', async (req, res) => {
   const data = clean(pick(req.body, FIELDS));
   validateCapture(data, req.body.stock);
+  if (data.barcode && await Product.exists({ barcode: data.barcode })) throw httpError(409, 'Este código de barras ya está registrado.');
   const initial = Number(req.body.stock);
   const person = String(req.body.person || '').trim();
 
@@ -74,6 +82,9 @@ router.post('/', async (req, res) => {
         );
       }
     });
+  } catch (err) {
+    if (err.code === 11000 && err.keyPattern?.barcode) throw httpError(409, 'Este código de barras ya está registrado.');
+    throw err;
   } finally {
     await session.endSession();
   }
@@ -86,7 +97,13 @@ router.patch('/:id', async (req, res) => {
   const previous = await Product.findById(req.params.id).lean();
   if (!previous) throw httpError(404, 'Producto no encontrado');
   validateCapture({ ...previous, ...data }, previous.stock);
-  const product = await Product.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
+  if (data.barcode && await Product.exists({ barcode: data.barcode, _id: { $ne: req.params.id } })) throw httpError(409, 'Este código de barras ya está registrado.');
+  let product;
+  try { product = await Product.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true }); }
+  catch (err) {
+    if (err.code === 11000 && err.keyPattern?.barcode) throw httpError(409, 'Este código de barras ya está registrado.');
+    throw err;
+  }
   if (!product) throw httpError(404, 'Producto no encontrado');
   res.json(product);
 });

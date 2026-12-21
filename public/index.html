@@ -249,7 +249,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
         <div class="layout">
           <div class="panel">
             <h2>Productos en bodega</h2>
-            <div class="toolbar"><input class="input" id="dashSearch" placeholder="Buscar por código, nombre o ubicación…"></div>
+            <div class="toolbar"><input class="input" id="dashSearch" placeholder="Buscar por código de barras, código, nombre o ubicación…"></div>
             <div class="tablewrap"><table><thead><tr><th>Producto</th><th>Stock</th><th>Ubicación</th><th>Estado</th></tr></thead><tbody id="productRows"></tbody></table></div>
             <p class="muted" style="margin:10px 0 0">Toca un producto para verlo en el mapa.</p>
           </div>
@@ -326,7 +326,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
               <div class="field"><label>Stock inicial *</label><input class="input" name="stock" type="number" min="0" step="any" required placeholder="Cantidad real"></div>
               <div class="field"><label>Stock mínimo *</label><input class="input" name="min" type="number" min="0" step="any" required placeholder="0 si no aplica"></div>
               <div class="field"><label>Ubicación (estante o nivel) *</label><select name="location" id="productLocation" required></select></div>
-              <div class="field"><label>Código interno (automático)</label><input class="input" name="code" readonly placeholder="Se asigna al guardar"></div>
+              <div class="field full"><label for="deskBarcode">Código de barras del fabricante</label><input class="input" id="deskBarcode" name="barcode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Escanea con pistola o escribe el código"><small class="muted" id="deskBarcodeStatus" aria-live="polite">Opcional si el producto no tiene etiqueta. El código interno se mantiene.</small></div><div class="field"><label>Código interno (automático)</label><input class="input" name="code" readonly placeholder="Se asigna al guardar"></div>
               <div class="field full"><label>Observaciones *</label><textarea class="input" name="notes" rows="2" required placeholder="Especificaciones o Sin observaciones"></textarea></div>
             </div>
             <label style="display:flex;align-items:flex-start;gap:9px;padding:10px 0;font-weight:700"><input type="checkbox" name="reviewed" required style="width:20px;height:20px;accent-color:var(--accent);flex:none;margin:1px 0 0"> Confirmo que revisé los datos, la fotografía y la ubicación real del producto.</label><div class="actions"><button type="reset" class="secondary" id="resetProduct">Limpiar</button><button class="primary" type="submit">Guardar producto</button></div>
@@ -340,7 +340,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
         <div class="panel">
           <form id="movementForm">
             <div class="formgrid">
-              <div class="field full"><label>Producto *</label><select name="product" id="movementProduct" required></select></div>
+              <div class="field full"><label for="movementBarcode">Buscar producto por código de barras</label><div class="btns"><input class="input" id="movementBarcode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Escanea o escribe, luego Enter"><button class="secondary" type="button" id="movementBarcodeFind">Buscar</button></div><small class="muted" id="movementBarcodeStatus" aria-live="polite">La lectura solo selecciona el producto. Confirma el movimiento y cantidad antes de registrar.</small></div><div class="field full"><label>Producto *</label><select name="product" id="movementProduct" required></select></div>
               <div class="field"><label>Tipo de movimiento *</label><select name="type"><option value="Entrada">Entrada</option><option value="Salida">Salida</option></select></div>
               <div class="field"><label>Cantidad *</label><input class="input" name="qty" type="number" min="0.01" step="0.01" required></div>
               <div class="field"><label>Responsable</label><input class="input" name="person" id="movPerson"></div>
@@ -358,7 +358,7 @@ html:not(.flow-authorized) body > :not(#flowAccess):not(script):not(style){displ
         <div class="searchhero">
           <div class="bigdrop"><div><div class="symbol">📷</div><b>Foto de consulta</b><p class="muted">Solo para consultar: no se guarda en el servidor ni en el catálogo.</p><div class="pickbtns"><label class="primary small">📷 Tomar foto<input type="file" id="searchPhoto" accept="image/*" capture="environment" class="hidden" data-photo="search"></label><label class="secondary small">🖼 Elegir de mis archivos<input type="file" accept="image/*" class="hidden" data-photo="search"></label></div><img id="searchPreview" class="preview hidden" alt="Foto de consulta"><div class="pickbtns"><button type="button" class="primary hidden" id="runMatch">🔍 Buscar coincidencias</button><button type="button" class="secondary small hidden" id="discardSearch">✕ Descartar foto</button></div></div></div>
           <div class="panel">
-            <input class="input" id="searchText" placeholder="Escribe nombre o código…">
+            <input class="input" id="searchText" placeholder="Escribe el nombre o escanea el código de barras…">
             <div class="results" id="searchResults" style="margin-top:12px"></div>
           </div>
         </div>
@@ -536,6 +536,7 @@ function makeDemoStore() {
         d = { ...d, code: prefix + '-' + String(n).padStart(4, '0') };
       }
       if (db.products.some((p) => p.code === d.code)) fail('Ya existe un registro con ese código.');
+      if (d.barcode && db.products.some(p => p.barcode === d.barcode)) fail('Este código de barras ya está registrado.');
       const { person, stock, ...rest } = d;
       const p = { _id: uid(), ...rest, stock: Number(stock) || 0 };
       db.products.push(p);
@@ -545,6 +546,7 @@ function makeDemoStore() {
     async updateProduct(id, d) {
       const p = db.products.find((x) => x._id === id) || fail('Producto no encontrado');
       if (d.code && db.products.some((x) => x._id !== id && x.code === d.code)) fail('Ya existe un registro con ese código.');
+      if (d.barcode && db.products.some(x => x._id !== id && x.barcode === d.barcode)) fail('Este código de barras ya está registrado.');
       const { stock, person, ...rest } = d;
       return Object.assign(p, rest);
     },
@@ -635,11 +637,11 @@ function renderAll() {
 
 function renderProducts() {
   const q = $('#dashSearch').value.toLowerCase();
-  const rows = state.products.filter((p) => (p.name + ' ' + p.code + ' ' + (locById(p.location)?.code || '') + ' ' + (locById(p.location)?.description || '')).toLowerCase().includes(q));
+  const rows = state.products.filter((p) => (p.name + ' ' + p.code + ' ' + (p.barcode || '') + ' ' + (locById(p.location)?.code || '') + ' ' + (locById(p.location)?.description || '')).toLowerCase().includes(q));
   $('#productRows').innerHTML = rows.length
     ? rows.map((p) => {
         const l = locById(p.location);
-        return `<tr class="clickable" data-loc="${esc(p.location || '')}"><td><div class="product">${imgOrPh(p.photoUrl)}<div><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)} · ${esc(p.unit)}</div></div></div></td><td><b>${fmt(p.stock)}</b></td><td>${l ? `<span class="chip">${esc(l.code)}</span> <span class="muted">${esc(l.description || '')}</span>` : '<span class="chip none">Sin ubicación</span>'}</td><td><span class="pill ${pillCls(p)}">${statusOf(p)}</span></td></tr>`;
+        return `<tr class="clickable" data-loc="${esc(p.location || '')}"><td><div class="product">${imgOrPh(p.photoUrl)}<div><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: ' + esc(p.barcode) : ''} · ${esc(p.unit)}</div></div></div></td><td><b>${fmt(p.stock)}</b></td><td>${l ? `<span class="chip">${esc(l.code)}</span> <span class="muted">${esc(l.description || '')}</span>` : '<span class="chip none">Sin ubicación</span>'}</td><td><span class="pill ${pillCls(p)}">${statusOf(p)}</span></td></tr>`;
       }).join('')
     : '<tr><td colspan="4" class="empty">No hay productos coincidentes.</td></tr>';
 }
@@ -658,7 +660,7 @@ function renderSelects() {
   const locOpts = captureLocationOptions('');
   const pl = $('#productLocation'); const keep = pl.value; pl.innerHTML = locOpts; pl.value = keep;
   const mp = $('#movementProduct'); const keepP = mp.value;
-  mp.innerHTML = state.products.map((p) => `<option value="${esc(p._id)}">${esc(p.code)} — ${esc(p.name)} (stock: ${fmt(p.stock)} ${esc(p.unit)})</option>`).join('');
+  mp.innerHTML = '<option value="">Seleccionar producto</option>' + state.products.map((p) => `<option value="${esc(p._id)}">${esc(p.code)} — ${esc(p.name)} (stock: ${fmt(p.stock)} ${esc(p.unit)})</option>`).join('');
   if (keepP) mp.value = keepP;
   $('#whSelect').innerHTML = state.warehouses.map((w) => `<option value="${esc(w._id)}">${esc(w.name)}</option>`).join('');
   $('#whSelect').value = state.warehouseId || '';
@@ -733,7 +735,7 @@ const matchLabel = (s) => {
 function renderSearch() {
   const q = $('#searchText').value.toLowerCase().trim();
   let list = q
-    ? state.products.filter((p) => (p.name + ' ' + p.code + ' ' + (p.notes || '')).toLowerCase().includes(q))
+    ? state.products.filter((p) => (p.name + ' ' + p.code + ' ' + (p.barcode || '') + ' ' + (p.notes || '')).toLowerCase().includes(q))
     : searchPhotoData ? [...state.products] : state.products.slice(0, 6);
   if (matchScores) list.sort((a, b) => (matchScores[b._id] ?? -1) - (matchScores[a._id] ?? -1));
   let hint = '';
@@ -744,7 +746,7 @@ function renderSearch() {
         const l = locById(p.location);
         const action = searchPhotoData ? 'Comparar ›' : 'Ver en mapa ›';
         const score = matchScores && matchScores[p._id] != null ? `<div>${matchLabel(matchScores[p._id])}</div>` : '';
-        return `<div class="rescard ${compareId === p._id ? 'sel' : ''}" data-id="${esc(p._id)}" data-loc="${esc(p.location || '')}">${imgOrPh(p.photoUrl)}<div style="flex:1;min-width:0"><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${l?.description ? ' · ' + esc(l.description) : ''}</div><div style="margin-top:4px"><b>${fmt(p.stock)}</b> <span class="muted">${esc(p.unit)}</span> <span class="pill ${pillCls(p)}">${statusOf(p)}</span></div>${score}</div><div style="text-align:center">${l ? `<span class="chip">${esc(l.code)}</span>` : '<span class="chip none">Sin ubicación</span>'}<div class="muted" style="margin-top:4px">${action}</div></div></div>`;
+        return `<div class="rescard ${compareId === p._id ? 'sel' : ''}" data-id="${esc(p._id)}" data-loc="${esc(p.location || '')}">${imgOrPh(p.photoUrl)}<div style="flex:1;min-width:0"><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: ' + esc(p.barcode) : ''}${l?.description ? ' · ' + esc(l.description) : ''}</div><div style="margin-top:4px"><b>${fmt(p.stock)}</b> <span class="muted">${esc(p.unit)}</span> <span class="pill ${pillCls(p)}">${statusOf(p)}</span></div>${score}</div><div style="text-align:center">${l ? `<span class="chip">${esc(l.code)}</span>` : '<span class="chip none">Sin ubicación</span>'}<div class="muted" style="margin-top:4px">${action}</div></div></div>`;
       }).join('')
     : '<div class="empty">Sin coincidencias.</div>');
 }
@@ -1016,13 +1018,64 @@ locForm.onsubmit = async (e) => {
   } catch (err) { toast(err.message); } finally { btn.disabled = false; }
 };
 
+/* ================= Códigos de barras (lectores HID / teclado) ================= */
+function barcodeValue(value) { return String(value || '').trim(); }
+function productBarcodeIssue(value, exceptId) {
+  const barcode=barcodeValue(value);
+  if(!barcode) return '';
+  if(!/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,127}$/.test(barcode)) return 'Código inválido. Usa letras, números, punto, guion o barra (hasta 128 caracteres).';
+  const duplicate=state.products.find(p=>p.barcode===barcode && p._id!==exceptId);
+  return duplicate ? 'Ya registrado: '+duplicate.name+' ('+duplicate.code+'). Corrige el producto existente.' : '';
+}
+function updateBarcodeStatus(input) {
+  const isBodBarcode=input.id==='bpBarcode';
+  const status=$('#'+input.id+'Status'), issue=productBarcodeIssue(input.value,isBodBarcode ? bod.prodId : null);
+  input.setCustomValidity(issue);
+  if(status) status.textContent=issue || (barcodeValue(input.value) ? 'Código capturado. Revisa los demás datos antes de guardar.' : 'Opcional si el producto no tiene etiqueta.');
+}
+document.addEventListener('input', e=> {
+  if(e.target.matches('#deskBarcode, #bpBarcode')) updateBarcodeStatus(e.target);
+  if(e.target.id==='movementBarcode') {
+    $('#movementProduct').value='';
+    $('#movementBarcodeStatus').textContent='Pulsa Enter o Buscar para seleccionar el producto.';
+  }
+});
+document.addEventListener('keydown', e=> {
+  if(e.key!=='Enter'||e.isComposing) return;
+  if(e.target.matches('#deskBarcode, #bpBarcode')) {
+    e.preventDefault(); e.target.value=barcodeValue(e.target.value);
+    updateBarcodeStatus(e.target); e.target.reportValidity();
+  } else if(e.target.id==='movementBarcode') {
+    e.preventDefault(); selectByBarcode();
+  }
+});
+function selectByBarcode() {
+  const value=barcodeValue($('#movementBarcode').value);
+  const status=$('#movementBarcodeStatus'), select=$('#movementProduct');
+  const matches=value ? state.products.filter(p=>p.barcode===value) : [];
+  const fallback=(!matches.length && value) ? state.products.filter(p=>p.code===value) : [];
+  const found=matches.length ? matches : fallback;
+  select.value='';
+  if(found.length!==1) { status.textContent=found.length>1?'Código ambiguo. Selecciona manualmente.':'Código no encontrado. Revisa el código o selecciona el producto manualmente.';return; }
+  select.value=found[0]._id;
+  const p=found[0], l=locById(p.location);
+  status.textContent=p.name+' · '+fmt(p.stock)+' '+p.unit+' · '+(l?.code||'Sin ubicación')+'. Verifica cantidad y confirma.';
+  $('#movementForm').elements.qty.focus();
+}
+$('#movementBarcodeFind').onclick=selectByBarcode;
+$('#movementProduct').addEventListener('change',()=>{
+  $('#movementBarcode').value='';
+  $('#movementBarcodeStatus').textContent='Producto seleccionado manualmente. Verifica cantidad y confirma.';
+});
 /* ================= Productos ================= */
 let productPhotoData = '';
-$('#resetProduct').onclick = () => { productPhotoData = ''; $('#productPreview').classList.add('hidden'); $('#deskOcrPanel').innerHTML=captureOcrPanel('desk'); };
+$('#resetProduct').onclick = () => { $('#deskBarcode').setCustomValidity('');$('#deskBarcodeStatus').textContent='Opcional si el producto no tiene etiqueta.';productPhotoData = ''; $('#productPreview').classList.add('hidden'); $('#deskOcrPanel').innerHTML=captureOcrPanel('desk'); };
 $('#productForm').onsubmit = async (e) => {
   e.preventDefault();
   if(!productPhotoData)return toast('Debes adjuntar una fotografía del producto.');
   const form=e.target, f=new FormData(form), btn=form.querySelector('[type=submit]');
+  const barcode=barcodeValue(f.get('barcode'));
+  const barcodeIssue=productBarcodeIssue(barcode); if(barcodeIssue)return toast(barcodeIssue);
   const name=String(f.get('name')||'').trim(), brand=String(f.get('brand')||'').trim(), model=String(f.get('model')||'').trim(), obs=String(f.get('notes')||'').trim(), loc=String(f.get('location')||''), stock=Number(f.get('stock')),min=Number(f.get('min'));
   if(!name||!brand||!model||!obs)return toast('Completa nombre, marca, modelo/referencia y observaciones.');
   if(!captureLocations().some(x=>x._id===loc))return toast('Selecciona una ubicación de conteo válida.');
@@ -1031,8 +1084,8 @@ $('#productForm').onsubmit = async (e) => {
   btn.disabled=true;
   try{
     const photoUrl=await store.uploadPhoto(productPhotoData);
-    await store.createProduct({code:'',name,category:f.get('category'),unit:f.get('unit'),stock,min,location:loc,photoUrl,notes:captureNotes(brand,model,obs),person:currentUser});
-    form.reset();productPhotoData='';$('#productPreview').classList.add('hidden');$('#deskOcrPanel').innerHTML=captureOcrPanel('desk');
+    await store.createProduct({code:'',barcode:barcode||null,name,category:f.get('category'),unit:f.get('unit'),stock,min,location:loc,photoUrl,notes:captureNotes(brand,model,obs),person:currentUser});
+    form.reset();$('#deskBarcode').setCustomValidity('');$('#deskBarcodeStatus').textContent='Opcional si el producto no tiene etiqueta.';productPhotoData='';$('#productPreview').classList.add('hidden');$('#deskOcrPanel').innerHTML=captureOcrPanel('desk');
     await refresh();toast('Producto registrado correctamente.');showView('dashboard');
   }catch(err){toast(err.message);}finally{btn.disabled=false;}
 };
@@ -1047,7 +1100,7 @@ $('#movementForm').onsubmit = async (e) => {
       product: f.get('product'), type: f.get('type'), qty: Number(f.get('qty')),
       person: f.get('person').trim() || currentUser, ref: f.get('ref').trim(), notes: f.get('notes').trim(),
     });
-    form.reset(); $('#movPerson').value = currentUser;
+    form.reset(); $('#movementBarcodeStatus').textContent='Escanea o busca el siguiente producto.'; $('#movPerson').value = currentUser;
     await refresh();
     toast('Movimiento registrado. Stock actualizado.');
   } catch (err) { toast(err.message); } finally { btn.disabled = false; }
@@ -1175,14 +1228,14 @@ function bodHome() {
   return `${bodHeader()}
     <button type="button" class="primary big" data-bodgo="quickProduct">＋ Agregar producto</button><button type="button" class="secondary big" data-bodgo="newShelf" style="margin-top:8px">＋ Nuevo estante</button>
     ${plan}
-    <input class="input" id="bodQ" placeholder="Buscar estante o producto…" value="${esc(bod.q)}" style="margin-top:14px">
+    <input class="input" id="bodQ" placeholder="Buscar estante, producto o código de barras…" value="${esc(bod.q)}" style="margin-top:14px">
     <div id="bodList"></div>`;
 }
 function renderBodList() {
   const box = $('#bodList'); if (!box) return;
   const q = norm(bod.q);
   const locs = whLocs()
-    .filter((l) => !q || norm(l.code + ' ' + l.description).includes(q) || productsAt(l._id).some((p) => norm(p.name + ' ' + p.code).includes(q)))
+    .filter((l) => !q || norm(l.code + ' ' + l.description).includes(q) || productsAt(l._id).some((p) => norm(p.name + ' ' + p.code + ' ' + (p.barcode || '')).includes(q)))
     .sort((a, b) => a.code.localeCompare(b.code));
   if (!locs.length) { box.innerHTML = `<div class="empty">${whLocs().length ? 'Sin resultados.' : 'Aún no hay estantes. Crea el primero con “Nuevo estante”.'}</div>`; return; }
   const groups = {};
@@ -1206,7 +1259,7 @@ function bodShelf() {
     <h1 style="margin:16px 0 6px;font-size:23px"><span class="chip" style="font-size:15px">${esc(l.code)}</span> ${esc(l.description || '')}</h1>
     <div>${stPill(l)} ${isCounted(l) && l.count.by ? `<span class="muted">por ${esc(l.count.by)}</span>` : ''}</div>
     <div class="panel" style="margin-top:14px"><h2>Productos en este estante (${ps.length})</h2>
-      ${ps.length ? ps.map((p) => `<div class="prow" data-prod="${esc(p._id)}">${imgOrPh(p.photoUrl)}<div style="flex:1;min-width:0"><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)} · toca para corregir</div></div><div class="n">${fmt(p.stock)}<div class="muted" style="font-weight:600">${esc(p.unit)}</div></div></div>`).join('') : '<div class="empty">Aún no hay productos. Agrega el primero.</div>'}
+      ${ps.length ? ps.map((p) => `<div class="prow" data-prod="${esc(p._id)}">${imgOrPh(p.photoUrl)}<div style="flex:1;min-width:0"><div class="pname">${esc(p.name)}</div><div class="muted">${esc(p.code)}${p.barcode ? ' · Barras: '+esc(p.barcode) : ''} · toca para corregir</div></div><div class="n">${fmt(p.stock)}<div class="muted" style="font-weight:600">${esc(p.unit)}</div></div></div>`).join('') : '<div class="empty">Aún no hay productos. Agrega el primero.</div>'}
     </div>
     <div class="stack" style="margin-top:14px">
       <button type="button" class="primary big" data-bodgo="product">＋ Agregar producto aquí</button>
@@ -1405,6 +1458,7 @@ function bodProduct() {
     +'<div><h2>1. Fotografía del producto *</h2><div id="bodPhotoBox">'+photoBox+'</div>'+pickBtns('bodprod',!bod.photo)+'<p class="muted" style="text-align:center;margin:6px 0 0">Fotografía la etiqueta o placa. Se leerá en tu dispositivo para sugerir datos.</p>'+captureOcrPanel('bp')+'</div>'
     +'<h2>2. Revisa y completa los datos</h2>'
     +'<div class="field"><label>Ubicación (estante o nivel) *</label><select id="bpLoc" name="location" required>'+captureLocationOptions(p?.location||bod.locId)+'</select></div>'
+    +'<div class="field"><label for="bpBarcode">Código de barras del fabricante</label><input class="input" id="bpBarcode" name="barcode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(p?.barcode||'')+'" placeholder="Escanea o escribe el código"><small class="muted" id="bpBarcodeStatus" aria-live="polite">Opcional si no tiene etiqueta. No reemplaza el código interno.</small></div>'
     +'<div class="field"><label>Nombre del producto *</label><input class="input" id="bpName" name="name" required value="'+esc(p?.name||'')+'" placeholder="Ej. Interruptor automático"></div><div id="bodDup"></div>'
     +'<div class="formgrid"><div class="field"><label>Marca *</label><input class="input" name="brand" required value="'+esc(meta.brand)+'" placeholder="Marca o Sin marca"></div><div class="field"><label>Modelo o referencia *</label><input class="input" name="model" required value="'+esc(meta.model)+'" placeholder="Referencia o No identificado"></div></div>'
     +'<div class="formgrid"><div class="field"><label>Categoría *</label><select id="bpCat" name="category" required>'+selectOpts(CATS,p?.category||'')+'</select></div><div class="field"><label>Unidad de medida *</label><select id="bpUnit" name="unit" required>'+selectOpts(UNITS,p?.unit||'')+'</select></div></div>'
@@ -1530,7 +1584,9 @@ async function saveBodProduct() {
   if(!captureLocations(p?.location).some(x=>x._id===loc))return toast('Selecciona una ubicación de conteo válida.');
   if(!CATS.includes(f.get('category'))||!UNITS.includes(f.get('unit')))return toast('Selecciona categoría y unidad.');
   if(f.get('qty')===''||!Number.isFinite(qty)||qty<0||f.get('min')===''||!Number.isFinite(min)||min<0)return toast('Ingresa cantidad contada y stock mínimo válidos.');
-  const data={name,category:f.get('category'),unit:f.get('unit'),min,notes:captureNotes(brand,model,obs)};
+  const barcode=barcodeValue(f.get('barcode'));
+  const barcodeIssue=productBarcodeIssue(barcode,p?._id); if(barcodeIssue)return toast(barcodeIssue);
+  const data={name,barcode:barcode||null,category:f.get('category'),unit:f.get('unit'),min,notes:captureNotes(brand,model,obs)};
   if(!p){
     const photoUrl=await store.uploadPhoto(bod.photo);
     const created=await store.createProduct({...data,code:'',stock:qty,location:loc,photoUrl,person:currentUser});
@@ -1591,11 +1647,11 @@ $('#userDlg').addEventListener('close', () => {
   if (n) { currentUser = n; lsSet('flowUser', n); $('#movPerson').value = n; renderAll(); }
 });
 $('#exportBtn').onclick = () => {
-  const head = ['codigo', 'nombre', 'categoria', 'unidad', 'stock', 'minimo', 'estado', 'bodega', 'ubicacion', 'bin_netsuite', 'item_netsuite'];
+  const head = ['codigo', 'codigo_barras', 'nombre', 'categoria', 'unidad', 'stock', 'minimo', 'estado', 'bodega', 'ubicacion', 'bin_netsuite', 'item_netsuite'];
   const rows = state.products.map((p) => {
     const l = locById(p.location);
     const w = state.warehouses.find((x) => x._id === l?.warehouse);
-    return [p.code, p.name, p.category, p.unit, p.stock, p.min, statusOf(p), w?.name || '', l?.code || '', l?.netsuite?.binId || '', p.netsuite?.itemId || ''];
+    return [p.code, p.barcode || '', p.name, p.category, p.unit, p.stock, p.min, statusOf(p), w?.name || '', l?.code || '', l?.netsuite?.binId || '', p.netsuite?.itemId || ''];
   });
   const csv = [head, ...rows].map((r) => r.map((v) => '"' + String(v ?? '').replaceAll('"', '""') + '"').join(';')).join('\n');
   const a = document.createElement('a');
@@ -1927,7 +1983,7 @@ function buildFlowAccess() {
   }
   renderBodList=function(){
     const box=$('#bodList');if(!box)return;const q=norm(bod.q), all=whLocs();
-    const visible=all.filter(l=>q?norm(l.code+' '+l.description).includes(q)||productsAt(l._id).some(p=>norm(p.name+' '+p.code).includes(q)):!parentOf(l)).sort((a,b)=>a.code.localeCompare(b.code));
+    const visible=all.filter(l=>q?norm(l.code+' '+l.description).includes(q)||productsAt(l._id).some(p=>norm(p.name+' '+p.code+' '+(p.barcode||'')).includes(q)):!parentOf(l)).sort((a,b)=>a.code.localeCompare(b.code));
     if(!visible.length){box.innerHTML='<div class="empty">Sin resultados.</div>';return;}
     const groups={};visible.forEach(l=>(groups[l.sector||'Sin sector']||=[]).push(l));
     box.innerHTML=Object.entries(groups).map(([sec,ls])=>{const locs=leaves(all.filter(l=>(l.sector||'Sin sector')===sec));return '<div class="sector">Sector '+esc(sec)+' · '+locs.filter(isCounted).length+'/'+locs.length+' contados</div><div class="stack">'+ls.map(shelfRow).join('')+'</div>';}).join('');

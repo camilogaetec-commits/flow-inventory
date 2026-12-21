@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 const productSchema = new mongoose.Schema(
   {
     code: { type: String, required: true, unique: true, trim: true, uppercase: true }, // si llega vacío, la API asigna MAT-0001, HER-0001…
+    barcode: { type: String, trim: true, maxlength: 128 }, // opcional, conserva ceros iniciales
     name: { type: String, required: true, trim: true },
     category: { type: String, trim: true, default: 'Otros' },
     unit: { type: String, required: true, trim: true, default: 'unidad' },
@@ -22,6 +23,7 @@ const productSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+productSchema.index({ barcode: 1 }, { unique: true, partialFilterExpression: { barcode: { $type: 'string' } } });
 productSchema.index({ name: 1 });
 productSchema.index({ location: 1 });
 
