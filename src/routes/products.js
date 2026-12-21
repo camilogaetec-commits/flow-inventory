@@ -38,10 +38,27 @@ router.get('/:id', async (req, res) => {
   res.json(product);
 });
 
+// Requisitos del levantamiento. Marca/modelo/observaciones se conservan en notes.
+function validateCapture(data, stock) {
+  const filled = value => typeof value === 'string' && value.trim().length > 0;
+  const categories = ['Material eléctrico', 'Herramientas', 'Equipos', 'Repuestos', 'EPP', 'Otros'];
+  const units = ['unidad', 'metro', 'rollo', 'caja', 'kg', 'litro', 'set', 'par'];
+  const validQty = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) && Number(value) >= 0;
+  if (!filled(data.name) || !filled(data.photoUrl)) throw httpError(400, 'Nombre y fotografía son obligatorios.');
+  if (!data.location || !mongoose.isValidObjectId(data.location)) throw httpError(400, 'Selecciona una ubicación válida.');
+  if (!categories.includes(data.category) || !units.includes(data.unit)) throw httpError(400, 'Categoría y unidad son obligatorias.');
+  if (!validQty(stock) || !validQty(data.min)) throw httpError(400, 'Cantidad y stock mínimo son obligatorios y no negativos.');
+  const notes = String(data.notes || '');
+  if (!/^Marca:[ \t]*\S[^\r\n]*/mi.test(notes) || !/^Modelo\/referencia:[ \t]*\S[^\r\n]*/mi.test(notes) || !/^Observaciones:[ \t]*\S[^\r\n]*/mi.test(notes)) {
+    throw httpError(400, 'Completa marca, modelo/referencia y observaciones. Usa Sin marca, No identificado o Sin observaciones cuando corresponda.');
+  }
+}
+
 // Crea el producto y, si trae stock inicial, registra la "Entrada" en la misma transacción.
 router.post('/', async (req, res) => {
   const data = clean(pick(req.body, FIELDS));
-  const initial = Math.max(0, Number(req.body.stock) || 0);
+  validateCapture(data, req.body.stock);
+  const initial = Number(req.body.stock);
   const person = String(req.body.person || '').trim();
 
   const session = await mongoose.startSession();
@@ -66,6 +83,9 @@ router.post('/', async (req, res) => {
 // Edita datos del producto. El stock no se puede modificar aquí: solo con movimientos.
 router.patch('/:id', async (req, res) => {
   const data = clean(pick(req.body, FIELDS));
+  const previous = await Product.findById(req.params.id).lean();
+  if (!previous) throw httpError(404, 'Producto no encontrado');
+  validateCapture({ ...previous, ...data }, previous.stock);
   const product = await Product.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
   if (!product) throw httpError(404, 'Producto no encontrado');
   res.json(product);
