@@ -12,7 +12,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: MONGODB_URI
-        sync: false # se ingresa a mano en el panel (no se guarda en el repo)
+        sync: false # se ingresa a mano en el panel: la misma de Flow Energy (Cluster0)
+      - key: MONGODB_DB
+        value: flow_inventory # base separada, no toca presupuestador_apu
       - key: CLOUDINARY_URL
         sync: false
       - key: APP_ACCESS_KEY

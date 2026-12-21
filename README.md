@@ -96,7 +96,7 @@ Sin `CLOUDINARY_URL`, en local las fotos se guardan en `./uploads`.
 
 ## Despliegue
 
-1. **MongoDB Atlas**: crea un cluster, un usuario de base de datos, y en *Network Access* permite las IP de salida de Render (o 0.0.0.0/0 al inicio). Copia la cadena de conexión.
+1. **MongoDB Atlas**: se usa el mismo **Cluster0** de Flow Energy (plan gratuito, un cluster por proyecto). Copia la `MONGODB_URI` del servicio Flow Energy en Render; la app guarda todo en la base separada `flow_inventory` (`MONGODB_DB`), sin tocar `presupuestador_apu`. Las fotos van a Cloudinary para no consumir los 512 MB del plan gratuito.
 2. **Cloudinary**: crea una cuenta y copia la variable `CLOUDINARY_URL` del dashboard.
 3. **GitHub**: sube este repositorio (el `.gitignore` ya excluye `.env` y `node_modules`).
 4. **Render**: *New → Blueprint* → elige el repositorio. Render lee `render.yaml` y te pide `MONGODB_URI`, `CLOUDINARY_URL` y `APP_ACCESS_KEY`.
