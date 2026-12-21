@@ -1649,6 +1649,139 @@ function buildFlowAccess() {
     }finally{button.disabled=false;codes.disabled=false;data.disabled=false;}
   });
 })();
+
+/* Niveles de estantería: ubicación física principal y sububicaciones de inventario. */
+(function flowRackLevels(){
+  const layout=[['A-01',4],['A-02',4],['A-03',4],['A-04',4],['A-05',4],['A-06',3],['A-07',4],['H-02',2]];
+  const allIn=(w)=>state.locations.filter(l=>l.warehouse===w);
+  const parentOf=(l)=>{const m=l?.code?.match(/^(.+)-N\d{2}$/);return m?allIn(l.warehouse).find(x=>x.code===m[1]):null;};
+  const kids=(l)=>l?allIn(l.warehouse).filter(x=>parentOf(x)?._id===l._id).sort((a,b)=>a.code.localeCompare(b.code)):[];
+  const leaves=(ls)=>ls.filter(l=>!kids(l).length||productsAt(l._id).length>0);
+  const progress=(l)=>{const list=kids(l);if(productsAt(l._id).length)list.push(l);return {n:list.length,done:list.filter(isCounted).length};};
+  const codeFor=(root,n)=>root+'-N'+String(n).padStart(2,'0');
+  const setup=document.createElement('details');
+  setup.id='flowRackLevelsSetup';setup.className='panel';
+  setup.innerHTML='<summary>Niveles de estanterías</summary><p class="muted">Numeración de abajo hacia arriba. Cantidades propuestas según las fotos; valida el rack A-06 en terreno. Los niveles comparten la foto de su rack y no se superponen en el plano.</p><form id="flowRackLevelsForm"><div class="formgrid">'+layout.map(([code,n])=>'<div class="field"><label for="flowLevels'+code+'">'+code+' · niveles</label><input class="input" id="flowLevels'+code+'" data-rack="'+code+'" type="number" min="0" max="12" step="1" value="'+n+'" required></div>').join('')+'</div><div class="actions"><button class="primary" id="flowCreateLevels" type="submit">Crear niveles faltantes</button></div><p class="muted" id="flowLevelStatus" role="status" aria-live="polite"></p></form>';
+  $('#flowPhotoPaste').after(setup);
+  const form=$('#flowRackLevelsForm'),btn=$('#flowCreateLevels'),msg=$('#flowLevelStatus');
+  let busy=false;
+  function plan(){
+    const list=allIn(state.warehouseId), task=[];
+    for(const field of form.querySelectorAll('[data-rack]')){
+      const rack=list.find(l=>l.code===field.dataset.rack);
+      const total=Number(field.value);
+      if(!rack||field.value===''||!Number.isInteger(total)||total<0||total>12)continue;
+      for(let i=1;i<=total;i++)if(!list.some(l=>l.code===codeFor(rack.code,i)))task.push({rack,i});
+    }
+    return task;
+  }
+  function sync(){
+    if(busy)return;
+    const racks=layout.map(([code])=>allIn(state.warehouseId).find(l=>l.code===code)).filter(Boolean);
+    const n=racks.reduce((sum,r)=>sum+kids(r).length,0);
+    const todo=plan().length;
+    btn.disabled=!racks.length||!todo;
+    msg.textContent=n+' niveles registrados · '+todo+' niveles faltantes según selección.';
+  }
+  form.addEventListener('input',sync);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();if(busy||!currentWh())return;
+    const todo=plan();if(!todo.length)return;
+    if(!window.confirm('Crear '+todo.length+' niveles de abajo hacia arriba en la bodega seleccionada, sin registrar productos ni cambiar cantidades?'))return;
+    busy=true;btn.disabled=true;let done=0;let failed=false;
+    try{
+      for(const {rack,i} of todo){
+        const code=codeFor(rack.code,i);
+        msg.textContent='Creando '+code+' ('+(done+1)+'/'+todo.length+')…';
+        await store.createLocation({warehouse:rack.warehouse,code,sector:rack.sector,shelf:rack.shelf,level:'N'+String(i).padStart(2,'0'),description:(rack.description||rack.code)+' · Nivel '+i+' desde abajo',photoUrl:rack.photoUrl||'',count:{status:'pendiente'},netsuite:{binId:''}});
+        done++;
+      }
+    }catch(err){failed=true;}finally{
+      try{await refresh();}catch{failed=true;}
+      busy=false;sync();
+      toast(failed?'Creación parcial: '+done+' niveles. Revisa antes de continuar.':done+' niveles creados sin productos ni stock.');
+    }
+  });
+  const oldZoneStatus=zoneStatus;
+  zoneStatus=function(id){
+    const rack=locById(id), children=kids(rack);
+    if(!children.length)return oldZoneStatus(id);
+    const ps=[...productsAt(id),...children.flatMap(l=>productsAt(l._id))];
+    if(!ps.length)return 'empty';if(ps.some(p=>p.stock<=0))return 'out';if(ps.some(p=>p.stock<=p.min))return 'low';return '';
+  };
+  const oldMap=renderMap;
+  renderMap=function(){
+    oldMap();sync();
+    const root=parentOf(locById(state.selected));
+    for(const b of $('#zones').querySelectorAll('button.zone')){
+      const l=locById(b.dataset.id), n=kids(l).length;
+      if(n){b.title=l.code+' · '+n+' niveles';b.textContent=l.code+' · '+n+' N';}
+      if(root?._id===l?._id)b.classList.add('sel');
+    }
+  };
+  function deskLevelsHTML(rack){
+    const levels=kids(rack);
+    return '<div class="panel" style="padding:12px;margin-top:12px"><h2>Niveles del rack '+esc(rack.code)+'</h2><div class="stack">'+levels.map(l=>'<button class="secondary" type="button" data-level-id="'+esc(l._id)+'" style="text-align:left"><b>'+esc(l.code)+'</b> · '+productsAt(l._id).length+' productos · '+(isCounted(l)?'Contado':'Pendiente')+'</button>').join('')+'</div></div>';
+  }
+  const oldDetail=renderDetail;
+  renderDetail=function(){
+    oldDetail();const l=locById(state.selected);if(!l)return;
+    const parent=parentOf(l), el=$('#locDetail');
+    if(kids(l).length)el.insertAdjacentHTML('beforeend',deskLevelsHTML(l));
+    if(parent){$('#moveBtn')?.classList.add('hidden');el.insertAdjacentHTML('beforeend','<div class="actions"><button type="button" class="secondary small" data-level-id="'+esc(parent._id)+'">Volver al rack '+esc(parent.code)+'</button></div>');}
+    el.querySelectorAll('[data-level-id]').forEach(b=>b.onclick=()=>showLocation(b.dataset.levelId));
+  };
+  const oldRows=renderLocRows;
+  renderLocRows=function(){
+    oldRows();for(const row of $('#locRows').querySelectorAll('tr[data-loc]')){
+      const l=locById(row.dataset.loc),parent=parentOf(l);
+      if(parent){const cell=row.lastElementChild;const h=cell?.querySelector('.muted');if(h)h.textContent=' · nivel de '+parent.code;row.querySelector('.chip')?.classList.add('none');}
+    }
+  };
+  const oldSelects=renderSelects;
+  renderSelects=function(){
+    oldSelects();
+    const select=$('#productLocation');
+    for(const opt of select.options){const l=locById(opt.value);if(l&&kids(l).length&&!productsAt(l._id).length){opt.disabled=true;opt.textContent+=' (selecciona un nivel)';}}
+    if(select.selectedOptions[0]?.disabled)select.value='';
+  };
+  bodHeader=function(){
+    const locs=leaves(whLocs()),done=locs.filter(isCounted).length,pct=locs.length?Math.round(done/locs.length*100):0;
+    return '<div class="bodhead"><div class="brand">FLOW <span>INVENTORY</span> · Levantamiento</div><div class="who"><span>👷 '+esc(currentUser)+'</span><button type="button" id="bodUser">Cambiar nombre</button></div><div style="margin-top:12px;font-size:15px"><b>'+done+' de '+locs.length+'</b> ubicaciones de conteo · '+state.products.length+' productos</div><div class="progress"><i style="width:'+pct+'%"></i></div></div>';
+  };
+  function shelfRow(l){
+    const n=productsAt(l._id).length,p=progress(l);
+    const status=kids(l).length?'<span class="st '+(p.done===p.n?'ok':'pend')+'">'+p.done+'/'+p.n+' contados</span>':stPill(l);
+    return '<div class="shelfcard" data-shelf="'+esc(l._id)+'">'+(l.photoUrl?'<img class="sph" src="'+esc(l.photoUrl)+'" alt="">':'<div class="sph">📷</div>')+'<div style="flex:1;min-width:0"><span class="chip">'+esc(l.code)+'</span> <b>'+esc(l.description||'')+'</b><div class="muted" style="margin-top:4px">'+(kids(l).length?kids(l).length+' niveles':n+' productos')+(l.photoUrl?'':' · falta foto')+'</div></div>'+status+'</div>';
+  }
+  renderBodList=function(){
+    const box=$('#bodList');if(!box)return;const q=norm(bod.q), all=whLocs();
+    const visible=all.filter(l=>q?norm(l.code+' '+l.description).includes(q)||productsAt(l._id).some(p=>norm(p.name+' '+p.code).includes(q)):!parentOf(l)).sort((a,b)=>a.code.localeCompare(b.code));
+    if(!visible.length){box.innerHTML='<div class="empty">Sin resultados.</div>';return;}
+    const groups={};visible.forEach(l=>(groups[l.sector||'Sin sector']||=[]).push(l));
+    box.innerHTML=Object.entries(groups).map(([sec,ls])=>{const locs=leaves(all.filter(l=>(l.sector||'Sin sector')===sec));return '<div class="sector">Sector '+esc(sec)+' · '+locs.filter(isCounted).length+'/'+locs.length+' contados</div><div class="stack">'+ls.map(shelfRow).join('')+'</div>';}).join('');
+  };
+  const oldShelf=bodShelf;
+  bodShelf=function(){
+    const l=locById(bod.locId), children=kids(l), parent=parentOf(l);
+    if(children.length){
+      const links='<div class="panel" style="margin-top:14px"><h2>Niveles de '+esc(l.code)+' · de abajo hacia arriba</h2><div class="stack">'+children.map(shelfRow).join('')+'</div></div>';
+      if(productsAt(l._id).length)return oldShelf()+links;
+      return '<button type="button" class="backbtn" data-bodgo="home">‹ Estantes</button>'+(l.photoUrl?'<img class="bigphoto" src="'+esc(l.photoUrl)+'" alt="Foto del rack">':'')+'<h1 style="font-size:23px;margin:14px 0"><span class="chip">'+esc(l.code)+'</span> '+esc(l.description||'')+'</h1><p class="muted">Selecciona un nivel para registrar y contar los productos.</p>'+links;
+    }
+    return oldShelf()+(parent?'<div class="actions"><button type="button" data-shelf="'+esc(parent._id)+'" class="secondary big">Volver a '+esc(parent.code)+'</button></div>':'');
+  };
+  const oldBod=renderBod;
+  renderBod=function(){
+    oldBod();
+    const plan=$('#bodPlan');if(!plan)return;
+    for(const marker of plan.querySelectorAll('[data-zone]')){
+      const rack=locById(marker.dataset.zone),p=progress(rack);
+      if(kids(rack).length){marker.textContent=rack.code+' · '+kids(rack).length+' N';marker.classList.toggle('empty',p.done<p.n);}
+    }
+  };
+  sync();
+})();
 </script>
 </body>
 </html>
