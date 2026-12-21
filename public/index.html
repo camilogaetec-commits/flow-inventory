@@ -1687,7 +1687,7 @@ function buildFlowAccess() {
   form.addEventListener('submit',async e=>{
     e.preventDefault();if(busy||!currentWh())return;
     const todo=plan();if(!todo.length)return;
-    if(!window.confirm('Crear '+todo.length+' niveles de abajo hacia arriba en la bodega seleccionada, sin registrar productos ni cambiar cantidades?'))return;
+    // El botón explícito Crear niveles faltantes autoriza la operación; plan() excluye duplicados.
     busy=true;btn.disabled=true;let done=0;let failed=false;
     try{
       for(const {rack,i} of todo){
