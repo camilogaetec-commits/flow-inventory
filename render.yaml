@@ -3,7 +3,7 @@ services:
   - type: web
     name: flow-inventory
     runtime: node
-    plan: starter # el plan gratuito se suspende sin uso y la primera carga tarda
+    plan: free # el plan gratuito se suspende sin uso y la primera carga tarda
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
